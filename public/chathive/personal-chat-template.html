@@ -1,0 +1,492 @@
+<div class="main-wrapper chx-original-page">
+<!--! ================================================================ !-->
+<!--! Start:: Navigation !-->
+<!--! ================================================================ !-->
+<nav class="chathive-navigation d-flex flex-column flex-shrink-0 bg-body-tertiary position-fixed start-0 top-0 bottom-0 border-end z-1045">
+<!-- Start:: Navigation Logo -->
+<a aria-label="Chathive" class="chathive-navigation-brand d-flex align-items-center justify-content-center border-bottom" data-bs-original-title="Chathive" data-bs-placement="right" data-bs-toggle="tooltip" data-bs-trigger="hover" href="/messages">
+<img alt="Chathive" class="img-fluid mx-auto wd-40" src="/chathive/assets/images/logo.svg"/>
+</a>
+<!-- End:: Navigation Logo -->
+<!-- Start:: Navigation Body -->
+<div class="chathive-navigation-body position-relative ps ps--active-y" data-scroll-target="chathive-scrollable" style="height: calc(100vh - 10rem)">
+<ul class="nav nav-pills nav-flush flex-column mb-auto text-center py-4">
+<li class="nav-item">
+<a aria-current="page" aria-label="Chats" class="nav-link active" data-bs-offset="0,25" data-bs-original-title="Chats" data-bs-placement="right" data-bs-toggle="tooltip" data-bs-trigger="hover" href="/messages">
+<i class="fi fi-rr-comment-alt"></i>
+</a>
+</li>
+<li class="nav-item">
+<a aria-label="Calls" class="nav-link" data-bs-offset="0,25" data-bs-original-title="Calls" data-bs-placement="right" data-bs-toggle="tooltip" data-bs-trigger="hover" data-chx-unsupported="Calls" href="javascript:void(0);">
+<i class="fi fi-rr-phone-call"></i>
+</a>
+</li>
+<li class="nav-item">
+<a aria-label="Meetings" class="nav-link" data-bs-offset="0,25" data-bs-original-title="Meetings" data-bs-placement="right" data-bs-toggle="tooltip" data-bs-trigger="hover" data-chx-unsupported="Meetings" href="javascript:void(0);">
+<i class="fi fi-rr-camera-viewfinder"></i>
+</a>
+</li>
+<li class="nav-item">
+<a aria-label="Emails" class="nav-link" data-bs-offset="0,25" data-bs-original-title="Emails" data-bs-placement="right" data-bs-toggle="tooltip" data-bs-trigger="hover" data-chx-unsupported="Emails" href="javascript:void(0);">
+<i class="fi fi-rr-envelope-dot"></i>
+</a>
+</li>
+<li class="nav-item">
+<a aria-label="Contacts" class="nav-link" data-bs-offset="0,25" data-bs-original-title="Contacts" data-bs-placement="right" data-bs-toggle="tooltip" data-bs-trigger="hover" data-chx-unsupported="Contacts" href="javascript:void(0);">
+<i class="fi fi-rr-address-book"></i>
+</a>
+</li>
+<li class="nav-item">
+<a aria-label="Pages" class="nav-link" data-bs-offset="0,25" data-bs-original-title="Pages" data-bs-placement="right" data-bs-toggle="tooltip" data-bs-trigger="hover" data-chx-unsupported="Pages" href="javascript:void(0);">
+<i class="fi fi-rr-layers"></i>
+</a>
+</li>
+<li class="nav-item">
+<a aria-label="Documentations" class="nav-link" data-bs-offset="0,25" data-bs-original-title="Documentations" data-bs-placement="right" data-bs-toggle="tooltip" data-bs-trigger="hover" data-chx-unsupported="Documentations" href="javascript:void(0);">
+<i class="fi fi-rr-book-open-cover"></i>
+</a>
+</li>
+</ul>
+<div class="ps__rail-x" style="left: 0px; bottom: 0px;"><div class="ps__thumb-x" style="left: 0px; width: 0px;" tabindex="0"></div></div><div class="ps__rail-y" style="top: 0px; height: 391px; right: 0px;"><div class="ps__thumb-y" style="top: 0px; height: 353px;" tabindex="0"></div></div></div>
+<!-- End:: Navigation Body  -->
+<!-- Start:: Navigation Footer -->
+<div class="chathive-navigation-footer dropdown border-top d-flex align-items-center justify-content-center"><a class="nav-link d-flex align-items-center justify-content-center" href="/profile" title="My profile"><i class="fi fi-rr-user"></i></a></div>
+<!-- End:: Navigation Footer -->
+</nav>
+<!--! ================================================================ !-->
+<!--! End:: Navigation !-->
+<!--! ================================================================ !-->
+<!--! ================================================================ !-->
+<!--! Start:: Asidebar !-->
+<!--! ================================================================ !-->
+<aside class="chathive-asidebar position-fixed start-0 top-0 bottom-0 vh-100 border-end bg-body z-1040">
+<!--! Start:: aside-main-header !-->
+<div class="chathive-asidebar-header d-flex align-items-center justify-content-between px-4 border-bottom">
+<h2 class="fs-20 fw-semibold mb-0">Personal</h2>
+<div class="hstack gap-2">
+<!--! Start:: filter-dropdown !-->
+<div class="dropdown">
+<a class="btn btn-icon btn-light" data-bs-auto-close="outside" data-bs-offset="25,19" data-bs-toggle="dropdown" href="javascript:void(0);">
+<i class="fi fi-rr-sliders-v"></i>
+</a>
+<ul class="dropdown-menu dropdown-menu-end wd-300">
+<li>
+<a class="dropdown-item gap-4" data-chx-unsupported="Ascending Chats ascending order" href="javascript:void(0);">
+<i class="fi fi-sr-sort-amount-up-alt"></i>
+<span>
+<span class="d-block">Ascending</span>
+<span class="fs-12 fw-normal text-muted d-block">Chats ascending order</span>
+</span>
+</a>
+</li>
+<li>
+<a class="dropdown-item gap-4" data-chx-unsupported="Descending Chats descending order" href="javascript:void(0);">
+<i class="fi fi-sr-sort-amount-down-alt"></i>
+<span>
+<span class="d-block">Descending</span>
+<span class="fs-12 fw-normal text-muted d-block">Chats descending order</span>
+</span>
+</a>
+</li>
+<li><hr class="dropdown-divider"/></li><li>
+</li><li>
+<a class="dropdown-item gap-4" data-chx-unsupported="All Messages All messages unified 5+" href="javascript:void(0);">
+<i class="fi fi-rr-comment-alt"></i>
+<span>
+<span class="d-block">All Messages</span>
+<span class="fs-12 fw-normal text-muted d-block">All messages unified</span>
+</span>
+<span class="badge bg-success-subtle text-success rounded-pill ms-auto">5+</span>
+</a>
+</li>
+<li>
+<a class="dropdown-item gap-4" data-chx-unsupported="Starred Important messages" href="javascript:void(0);">
+<i class="fi fi-rr-star"></i>
+<span>
+<span class="d-block">Starred</span>
+<span class="fs-12 fw-normal text-muted d-block">Important messages</span>
+</span>
+</a>
+</li>
+<li>
+<a class="dropdown-item gap-4" data-chx-unsupported="Snoozed Will appear later 4+" href="javascript:void(0);">
+<i class="fi fi-rr-time-half-past"></i>
+<span>
+<span class="d-block">Snoozed</span>
+<span class="fs-12 fw-normal text-muted d-block">Will appear later</span>
+</span>
+<span class="badge bg-warning-subtle text-warning rounded-pill ms-auto">4+</span>
+</a>
+</li>
+<li>
+<a class="dropdown-item gap-4" data-chx-unsupported="Drafts Re-edite your messages" href="javascript:void(0);">
+<i class="fi fi-rr-edit"></i>
+<span>
+<span class="d-block">Drafts</span>
+<span class="fs-12 fw-normal text-muted d-block">Re-edite your messages</span>
+</span>
+</a>
+</li>
+<li><hr class="dropdown-divider"/></li><li>
+</li><li>
+<a class="dropdown-item gap-4 text-danger" data-chx-unsupported="Delete Removed messages" data-toast-trigger="toast-delete" href="javascript:void(0);">
+<i class="fi fi-rr-trash"></i>
+<span>
+<span class="d-block">Delete</span>
+<span class="fs-12 fw-normal d-block">Removed messages</span>
+</span>
+</a>
+</li>
+</ul>
+</div>
+<!--! End:: filter-dropdown !-->
+<!--! Start:: asidebar-toggler !-->
+<button class="btn btn-icon btn-light d-xl-none" data-toggle-target="chathive-asidebar-toggler" type="button">
+<i class="fi fi-rr-cross"></i>
+</button>
+<!--! End:: asidebar-toggler !-->
+</div>
+</div>
+<!--! End:: aside-main-header !-->
+<!--! Start:: asidebar-sub-header !-->
+<div class="chathive-asidebar-sub-header d-flex align-items-center px-4 border-bottom">
+<ul class="nav nav-pills nav-justified nav-tabs-pill w-100" role="tablist">
+<li class="nav-item" role="presentation">
+<button aria-selected="true" class="nav-link active" data-bs-target="#personalTab" data-bs-toggle="tab" role="tab" type="button">
+<i class="fi fi-rs-user"></i>
+<span class="ms-2">Personal</span>
+</button>
+</li>
+<li class="nav-item" role="presentation">
+<button aria-selected="false" class="nav-link" data-bs-target="#groupTab" data-bs-toggle="tab" data-chx-unsupported="Groups" role="tab" tabindex="-1" type="button">
+<i class="fi fi-rs-users"></i>
+<span class="ms-2">Groups</span>
+</button>
+</li>
+</ul>
+</div>
+<!--! End:: asidebar-sub-header !-->
+<!--! Start:: aside-main-body !-->
+<div class="chathive-asidebar-body position-relative tab-content ps ps--active-y" data-scroll-target="chathive-scrollable">
+<!--! Start:: personal-chat-tab-pane  !-->
+<div class="tab-pane fade active show list-group list-group-flush p-2" id="personalTab" role="tabpanel"><div class="chx-conversation-slot" data-chx-slot="conversations"></div></div>
+<!--! End:: personal-chat-tab-pane  !-->
+<!--! Start:: group-chat-tab-pane  !-->
+<div class="tab-pane fade list-group list-group-flush p-2" id="groupTab" role="tabpanel"><div class="p-5 text-center text-muted"><i class="fi fi-rr-users fs-2 d-block mb-3"></i><p class="mb-0">University groups are not part of private messaging yet.</p></div></div>
+<!--! End:: group-chat-tab-pane  !-->
+<div class="ps__rail-x" style="left: 0px; bottom: 0px;"><div class="ps__thumb-x" style="left: 0px; width: 0px;" tabindex="0"></div></div><div class="ps__rail-y" style="top: 0px; height: 311px; right: 0px;"><div class="ps__thumb-y" style="top: 0px; height: 107px;" tabindex="0"></div></div></div>
+<!--! End:: aside-main-body !-->
+<!--! Start:: aside-main-footer !-->
+<div class="chathive-asidebar-footer d-flex align-items-center justify-content-between px-4 border-top">
+<!--! Start:: dropdown-menu !-->
+<div class="dropdown">
+<a class="btn btn-icon btn-light" data-bs-offset="0, 20" data-bs-toggle="dropdown" href="javascript:void(0);">
+<i class="fi fi-bs-menu-dots-vertical"></i>
+</a>
+<ul class="dropdown-menu dropdown-menu-end">
+<li>
+<a class="dropdown-item" data-chx-unsupported="Invite People" href="javascript:void(0);">
+<i class="fi fi-rs-user-add"></i>
+<span class="ms-3">Invite People</span>
+</a>
+</li>
+<li><hr class="dropdown-divider"/></li><li>
+</li><li>
+<a class="dropdown-item" data-chx-unsupported="Edit Group" href="javascript:void(0);">
+<i class="fi fi-rs-user-pen"></i>
+<span class="ms-3">Edit Group</span>
+</a>
+</li>
+<li>
+<a class="dropdown-item" data-chx-unsupported="Create Group" href="javascript:void(0);">
+<i class="fi fi-rs-users-alt"></i>
+<span class="ms-3">Create Group</span>
+</a>
+</li>
+<li><hr class="dropdown-divider"/></li><li>
+</li><li>
+<a class="dropdown-item" data-chx-unsupported="Edit Event" href="javascript:void(0);">
+<i class="fi fi-rr-calendar-day"></i>
+<span class="ms-3">Edit Event</span>
+</a>
+</li>
+<li>
+<a class="dropdown-item" data-chx-unsupported="Create Event" href="javascript:void(0);">
+<i class="fi fi-rr-edit"></i>
+<span class="ms-3">Create Event</span>
+</a>
+</li>
+<li><hr class="dropdown-divider"/></li><li>
+</li><li>
+<a class="dropdown-item" data-chx-unsupported="Group Settings" href="javascript:void(0);">
+<i class="fi fi-rr-settings"></i>
+<span class="ms-3">Group Settings</span>
+</a>
+</li>
+<li>
+<a class="dropdown-item" data-chx-unsupported="Event Settings" href="javascript:void(0);">
+<i class="fi fi-rr-settings"></i>
+<span class="ms-3">Event Settings</span>
+</a>
+</li>
+<li>
+<a class="dropdown-item" data-chx-unsupported="Notification Settings" href="javascript:void(0);">
+<i class="fi fi-rr-settings"></i>
+<span class="ms-3">Notification Settings</span>
+</a>
+</li>
+</ul>
+</div>
+<!--! End:: dropdown-menu !-->
+<!--! Start:: pagination !-->
+<div class="hstack gap-2">
+<a aria-label="Previous" class="btn btn-icon btn-light" data-bs-original-title="Previous" data-bs-toggle="tooltip" data-bs-trigger="hover" href="javascript:void(0);">
+<i class="fi fi-br-angle-left"></i>
+</a>
+<a aria-label="Next" class="btn btn-icon btn-light" data-bs-original-title="Next" data-bs-toggle="tooltip" data-bs-trigger="hover" href="javascript:void(0);">
+<i class="fi fi-br-angle-right"></i>
+</a>
+</div>
+<!--! End:: pagination !-->
+</div>
+<!--! End:: aside-main-footer !-->
+</aside>
+<!--! ================================================================ !-->
+<!--! End:: Asidebar !-->
+<!--! ================================================================ !-->
+<!--! ================================================================ !-->
+<!--! Start:: Main Content !-->
+<!--! ================================================================ !-->
+<main class="chathive-content">
+<!--! ================================================================ !-->
+<!--! Start:: Header !-->
+<!--! ================================================================ !-->
+<header class="chathive-main-header px-4 w-100 d-flex align-items-center justify-content-between bg-body border-bottom position-relative z-1030">
+<!--! Start:: main-header-left !-->
+<div class="chathive-main-header-left hstack gap-2">
+<!--! Start:: navigation-toggler !-->
+<a class="btn btn-icon btn-light rounded-circle d-lg-none" data-toggle-target="chathive-navigation-toggler" href="javascript:void(0);">
+<i class="fi fi-rr-align-left"></i>
+</a>
+<!--! End:: navigation-toggler !-->
+<!--! Start:: asidebar-toggler !-->
+<a class="btn btn-icon btn-light rounded-circle me-2 d-xl-none" data-toggle-target="chathive-asidebar-toggler" href="javascript:void(0);">
+<i class="fi fi-rr-symbol"></i>
+</a>
+<!--! End:: asidebar-toggler !-->
+<!--! Start:: invite-people !-->
+<button aria-label="New message" class="btn btn-icon btn-icon-md btn-primary" data-bs-target="#chathive-invite-people" data-bs-toggle="modal" data-chx-new-message="true" title="New message" type="button">
+<i class="fi fi-rr-plus fs-12"></i>
+</button>
+<!--! End:: invite-people !-->
+</div>
+<!--! End:: main-header-left !-->
+<!--! Start:: main-header-right !-->
+<div class="chathive-main-header-right hstack gap-2">
+<!--! Start:: search-wrapper !-->
+<div class="chathive-asidebar-search-wrapper">
+<button class="btn btn-icon btn-light" data-toggle-target="chathive-asidebar-search-toggler" type="button">
+<i class="fi fi-rr-search"></i>
+</button>
+<form action="#" class="chathive-asidebar-search w-100 d-flex align-items-center px-4 position-absolute top-0 start-0 end-0 bottom-0 bg-body border-bottom z-1">
+<input class="form-control border-0 fw-medium text-muted" data-chx-conversation-search="true" placeholder="Search conversations..."/>
+<div>
+<a class="btn btn-icon btn-icon-md btn-light text-danger ms-2" data-toggle-target="chathive-asidebar-search-toggler" href="javascript:void(0);">
+<i class="fi fi-rr-cross-small"></i>
+</a>
+</div>
+</form>
+</div>
+<!--! End:: search-wrapper !-->
+<!--! Start:: theme-switcher !-->
+<div class="dropdown">
+<svg class="d-none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="sun-fill" viewbox="0 0 24 24">
+<path d="M12,17c-2.76,0-5-2.24-5-5s2.24-5,5-5,5,2.24,5,5-2.24,5-5,5Zm0-8c-1.65,0-3,1.35-3,3s1.35,3,3,3,3-1.35,3-3-1.35-3-3-3Zm1-5V1c0-.55-.45-1-1-1s-1,.45-1,1v3c0,.55,.45,1,1,1s1-.45,1-1Zm0,19v-3c0-.55-.45-1-1-1s-1,.45-1,1v3c0,.55,.45,1,1,1s1-.45,1-1ZM5,12c0-.55-.45-1-1-1H1c-.55,0-1,.45-1,1s.45,1,1,1h3c.55,0,1-.45,1-1Zm19,0c0-.55-.45-1-1-1h-3c-.55,0-1,.45-1,1s.45,1,1,1h3c.55,0,1-.45,1-1ZM6.71,6.71c.39-.39,.39-1.02,0-1.41l-2-2c-.39-.39-1.02-.39-1.41,0s-.39,1.02,0,1.41l2,2c.2,.2,.45,.29,.71,.29s.51-.1,.71-.29Zm14,14c.39-.39,.39-1.02,0-1.41l-2-2c-.39-.39-1.02-.39-1.41,0s-.39,1.02,0,1.41l2,2c.2,.2,.45,.29,.71,.29s.51-.1,.71-.29Zm-16,0l2-2c.39-.39,.39-1.02,0-1.41s-1.02-.39-1.41,0l-2,2c-.39,.39-.39,1.02,0,1.41,.2,.2,.45,.29,.71,.29s.51-.1,.71-.29ZM18.71,6.71l2-2c.39-.39,.39-1.02,0-1.41s-1.02-.39-1.41,0l-2,2c-.39,.39-.39,1.02,0,1.41,.2,.2,.45,.29,.71,.29s.51-.1,.71-.29Z"></path>
+</symbol>
+<symbol id="moon-stars-fill" viewbox="0 0 24 24">
+<path d="M15,24a12.021,12.021,0,0,1-8.914-3.966,11.9,11.9,0,0,1-3.02-9.309A12.122,12.122,0,0,1,13.085.152a13.061,13.061,0,0,1,5.031.205,2.5,2.5,0,0,1,1.108,4.226c-4.56,4.166-4.164,10.644.807,14.41a2.5,2.5,0,0,1-.7,4.32A13.894,13.894,0,0,1,15,24Zm.076-22a10.793,10.793,0,0,0-1.677.127,10.093,10.093,0,0,0-8.344,8.8A9.927,9.927,0,0,0,7.572,18.7,10.476,10.476,0,0,0,18.664,21.43a.5.5,0,0,0,.139-.857c-5.929-4.478-6.4-12.486-.948-17.449a.459.459,0,0,0,.128-.466.49.49,0,0,0-.356-.361A10.657,10.657,0,0,0,15.076,2Z"></path>
+</symbol>
+<symbol id="circle-half" viewbox="0 0 24 24">
+<path d="M12,0C5.38,0,0,5.38,0,12s5.38,12,12,12,12-5.38,12-12S18.62,0,12,0Zm0,22V2c5.51,0,10,4.49,10,10s-4.49,10-10,10Z"></path>
+</symbol>
+</svg>
+<a aria-expanded="false" aria-label="Toggle theme (dark)" class="btn btn-icon btn-light rounded-circle" data-bs-auto-close="outside" data-bs-offset="0, 19" data-bs-toggle="dropdown" href="javascript:void(0);" id="bd-theme">
+<svg class="theme-icon-active" fill="currentColor"><use href="#sun-fill"></use></svg>
+</a>
+<ul class="dropdown-menu dropdown-menu-end min-wd-200">
+<li>
+<a aria-pressed="true" class="dropdown-item active" data-bs-theme-value="light" data-chx-unsupported="Light" href="javascript:void(0);">
+<svg class="theme-icon" fill="currentColor" height="16" width="16"><use href="#sun-fill"></use></svg>
+<span class="ms-3">Light</span>
+</a>
+</li>
+<li>
+<a aria-pressed="false" class="dropdown-item" data-bs-theme-value="dark" data-chx-unsupported="Dark" href="javascript:void(0);">
+<svg class="theme-icon" fill="currentColor" height="16" width="16"><use href="#moon-stars-fill"></use></svg>
+<span class="ms-3">Dark</span>
+</a>
+</li>
+<li>
+<a aria-pressed="false" class="dropdown-item" data-bs-theme-value="auto" data-chx-unsupported="Auto" href="javascript:void(0);">
+<svg class="theme-icon" fill="currentColor" height="16" width="16"><use href="#circle-half"></use></svg>
+<span class="ms-3">Auto</span>
+</a>
+</li>
+</ul>
+</div>
+<!--! End:: theme-switcher !-->
+<!--! Start:: theme-notifications !-->
+<div class="dropdown">
+<a class="btn btn-icon btn-light rounded-circle position-relative" data-bs-auto-close="outside" data-bs-offset="0, 19" data-bs-toggle="dropdown" href="javascript:void(0);">
+<i class="fi fi-rr-bell"></i>
+</a>
+<div class="dropdown-menu dropdown-menu-end dropdown-xl p-0"><li><div class="px-4 py-3 text-center text-muted small">Notifications are managed in UniverseDIU.</div></li></div>
+</div>
+<!--! End:: theme-notifications !-->
+<!--! Start:: theme-applications !-->
+<div class="dropdown chathive-theme-applications d-none d-md-block">
+<a class="btn btn-icon btn-light rounded-circle" data-bs-auto-close="outside" data-bs-offset="0, 19" data-bs-toggle="dropdown" href="javascript:void(0);">
+<i class="fi fi-rr-apps-add"></i>
+</a>
+<div class="dropdown-menu dropdown-menu-end dropdown-lg px-2">
+<div class="row text-center align-items-center gx-0 gy-0 p-0">
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-3" data-chx-unsupported="Gmail" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/gmail.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Gmail</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-3" data-chx-unsupported="Dropbox" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/dropbox.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Dropbox</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-3" data-chx-unsupported="Gdrive" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/google-drive.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Gdrive</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-3" data-chx-unsupported="Figma" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/figma.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Figma</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-3" data-chx-unsupported="Github" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/github.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Github</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-3" data-chx-unsupported="Gitlab" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/gitlab.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Gitlab</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-3" data-chx-unsupported="Instagram" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/instagram.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Instagram</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-3" data-chx-unsupported="Pinterest" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/pinterest.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Pinterest</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-3" data-chx-unsupported="Facebook" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/facebook.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Facebook</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-0" data-chx-unsupported="Shopify" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/shopify.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Shopify</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-0" data-chx-unsupported="Spotify" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/spotify.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Spotify</p>
+</a>
+</div>
+<div class="col-4 hstack">
+<a class="w-100 d-block px-2 py-3 rounded text-center text-decoration-none mb-0" data-chx-unsupported="Whatsapp" href="javascript:void(0);">
+<img alt="" src="/chathive/assets/images/brand/whatsapp.png" width="20"/>
+<p class="fs-12 fw-medium text-truncate mb-0 mt-1 pt-1">Whatsapp</p>
+</a>
+</div>
+</div>
+</div>
+</div>
+<!--! End:: theme-applications !-->
+<!--! Start:: user-profile !-->
+<div class="dropdown hstack">
+<a class="avatar avatar-md rounded-circle" data-bs-auto-close="outside" data-bs-offset="0, 19" data-bs-toggle="dropdown" href="javascript:void(0);">
+<img alt="mdo" class="img-fluid rounded-circle" src="/chathive/assets/images/avatar/1.png"/>
+</a>
+<ul class="dropdown-menu dropdown-menu-end dropdown-md"><li><a class="dropdown-item" href="/profile">My Profile</a></li><li><button class="dropdown-item" data-chx-unsupported="Account settings" type="button">Settings</button></li><li><button class="dropdown-item" data-chx-unsupported="Help center" type="button">Help</button></li></ul>
+</div>
+<!--! End:: user-profile !-->
+</div>
+<!--! End:: main-header-right !-->
+</header>
+<!--! ================================================================ !-->
+<!--! End:: Header !-->
+<!--! ================================================================ !-->
+<!--! Start:: main-content-header !-->
+<div class="chathive-content-header d-flex align-items-center px-4 sticky-top bg-body border-bottom"><div class="w-100" data-chx-slot="chat-header"></div></div>
+<!--! End:: main-content-header !-->
+<!--! End:: main-content-body !-->
+<div class="chathive-content-body"><div class="w-100" data-chx-slot="messages"></div></div>
+<!--! Start:: main-content-body !-->
+<!--! End:: main-content-footer !-->
+<div class="chathive-content-footer d-flex align-items-center justify-content-between px-4 sticky-bottom bg-body border-top"><div class="w-100" data-chx-slot="composer"></div></div>
+<!--! Start:: main-content-footer !-->
+</main>
+<!--! ================================================================ !-->
+<!--! End:: Main Content !-->
+<!--! ================================================================ !-->
+<div class="position-fixed bottom-0 end-0 p-3" data-chx-toast="true" style="z-index:2000;max-width:min(92vw,420px)"></div></div>
+<div class="offcanvas offcanvas-end" data-bs-backdrop="false" data-bs-scroll="true" id="offcanvasPersonalChat" tabindex="-1">
+<!--! Start:: offcanvas-header !-->
+<div class="chathive-offcanvas-header offcanvas-header px-4 d-flex align-items-center position-relative border-bottom"><div><h5 class="offcanvas-title fw-semibold">Student details</h5><small class="text-muted">Private conversation</small></div><button aria-label="Close" class="btn-close" data-bs-dismiss="offcanvas" type="button"></button></div>
+<!--! End:: offcanvas-header !-->
+<!--! Start:: offcanvas-body !-->
+<div class="chathive-offcanvas-body offcanvas-body position-relative ps ps--active-y" data-scroll-target="chathive-scrollable"><div class="text-center py-5" data-chx-slot="profile"><p class="text-muted">Select a conversation to view student details.</p></div></div>
+<!--! End:: offcanvas-body !-->
+<!--! Start:: offcanvas-footer !-->
+<div class="chathive-offcanvas-footer w-100 px-4 d-flex align-items-center border-top gap-2 flex-wrap">
+<a class="btn btn-primary flex-fill" href="./email-compose.html">
+<i class="fi fi-rr-envelope-dot"></i>
+<span class="ms-3">Send eMial</span>
+</a>
+<a class="btn btn-success flex-fill" href="./contact-add.html">
+<i class="fi fi-rs-user-add"></i>
+<span class="ms-3">Add Contact</span>
+</a>
+</div>
+<!--! End:: offcanvas-footer !-->
+</div>
+<div class="modal fade" id="chathive-invite-people" role="dialog" tabindex="-1">
+<div class="modal-dialog modal-dialog-centered modal-md" role="document">
+<div class="modal-content">
+<div class="modal-header">
+<div><h4 class="fs-20 fw-semibold modal-title">New message</h4><small class="fs-12 fw-normal text-muted">Find a UniverseDIU student to start a private conversation</small></div>
+<button aria-label="Close" class="btn-close" data-bs-dismiss="modal" type="button"></button>
+</div>
+<div class="modal-body">
+<label class="form-label" for="chx-student-search">Search by name, email or student ID</label>
+<input autocomplete="off" class="form-control" data-chx-student-search="true" id="chx-student-search" placeholder="Start typing a student's name..." type="search"/>
+<div class="pt-3" data-chx-slot="students"><div class="text-center text-muted py-4">Type at least 2 characters to search students.</div></div>
+</div>
+</div>
+</div>
+</div>

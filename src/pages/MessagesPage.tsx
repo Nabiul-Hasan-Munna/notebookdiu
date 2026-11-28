@@ -1,32 +1,12 @@
-﻿
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Search,
-  Send,
-  MoreVertical,
-Reply,
-Trash2,
-  MessageSquare,
-  Plus,
-  ArrowLeft,
-  Loader2,
-  UserCircle,
-  Paperclip,
-  X,
-  FileText,
-  Download,
-  CheckCheck,
-  Image as ImageIcon
-} from 'lucide-react';
-import { Navbar } from '../components/layout/Navbar';
-import { Sidebar } from '../components/layout/Sidebar';
+
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import './messages-chathive.css';
 import { useAuth } from '../context/AuthContext';
 import {
   api,
   DirectConversation,
   DirectMessage,
   MessageStudent,
-  MessageAttachment
 } from '../services/api';
 
 function formatFileSize(size: number | null) {
@@ -35,117 +15,12 @@ function formatFileSize(size: number | null) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function MessageAttachmentPreview({
-  attachment,
-  onError
-}: {
-  attachment: MessageAttachment;
-  onError: (message: string) => void;
-}) {
-  const [previewUrl, setPreviewUrl] = useState('');
-
-  useEffect(() => {
-    if (!attachment.file_type?.startsWith('image/')) return;
-
-    let objectUrl = '';
-    let cancelled = false;
-
-    const loadPreview = async () => {
-      try {
-        const token = localStorage.getItem('universe_token');
-
-        const response = await fetch(
-          `/api/messages/attachments/${attachment.id}`,
-          {
-            headers: token
-              ? { Authorization: `Bearer ${token}` }
-              : {}
-          }
-        );
-
-        if (!response.ok) {
-          throw new Error('Image preview could not be loaded');
-        }
-
-        const blob = await response.blob();
-
-        if (cancelled) return;
-
-        objectUrl = URL.createObjectURL(blob);
-        setPreviewUrl(objectUrl);
-      } catch {
-        if (!cancelled) {
-          onError('An attachment preview could not be loaded.');
-        }
-      }
-    };
-
-    void loadPreview();
-
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [attachment.id, attachment.file_type]);
-
-  const downloadFile = async () => {
-    try {
-      await api.downloadMessageAttachment(attachment);
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Download failed');
-    }
-  };
-
-  const isImage = attachment.file_type?.startsWith('image/');
-
-  return (
-    <div className="mt-2 min-w-0">
-      {isImage && previewUrl && (
-        <a
-          href={previewUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="block mb-2"
-        >
-          <img
-            src={previewUrl}
-            alt={attachment.file_name}
-            className="max-h-64 max-w-full rounded-xl object-contain"
-          />
-        </a>
-      )}
-
-      <div className="flex items-center gap-3 rounded-xl border border-slate-200/70 bg-black/5 p-3">
-        {isImage ? (
-          <ImageIcon className="w-6 h-6 shrink-0 text-emerald-600" />
-        ) : (
-          <FileText className="w-6 h-6 shrink-0 text-emerald-600" />
-        )}
-
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium truncate">
-            {attachment.file_name}
-          </p>
-          <p className="text-[10px] text-slate-500">
-            {formatFileSize(attachment.file_size)}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void downloadFile()}
-          className="p-2 rounded-lg hover:bg-black/10"
-          title="Download attachment"
-        >
-          <Download className="w-4 h-4" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function MessagesPage() {
   const { user } = useAuth();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [templateHtml, setTemplateHtml] = useState('');
+  const [conversationSearch, setConversationSearch] = useState('');
+  const [attachmentPreviews, setAttachmentPreviews] = useState<Record<number, string>>({});
 
   const [conversations, setConversations] = useState<DirectConversation[]>([]);
   const [selected, setSelected] = useState<DirectConversation | null>(null);
@@ -161,16 +36,40 @@ export function MessagesPage() {
   const [searching, setSearching] = useState(false);
   const [showNewMessage, setShowNewMessage] = useState(false);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = (value: string) => { setToast(value); if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current); toastTimerRef.current = window.setTimeout(() => setToast(''), 2800); };
+  useEffect(() => () => { if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current); }, []);
+  useEffect(() => {
+    const loadScript = (src: string, marker: string) => {
+      if (document.querySelector(`script[data-${marker}]`)) return;
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = false;
+      script.setAttribute(`data-${marker}`, 'true');
+      document.body.appendChild(script);
+    };
+    loadScript('/chathive/assets/js/vendors.min.js', 'chathive-vendors');
+    loadScript('/chathive/assets/js/color-modes.min.js', 'chathive-colormodes');
+    loadScript('/chathive/assets/js/common-init.min.js', 'chathive-common');
+  }, []);
 
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/chathive/personal-chat-template.html')
+      .then(response => {
+        if (!response.ok) throw new Error('Chathive template could not be loaded.');
+        return response.text();
+      })
+      .then(html => { if (!cancelled) setTemplateHtml(html); })
+      .catch(err => setError(err instanceof Error ? err.message : 'Could not load chat template.'));
+    return () => { cancelled = true; };
+  }, []);
+
   const typingTimeoutRef = useRef<number | null>(null);
 
   const [replyingTo, setReplyingTo] =
   useState<DirectMessage | null>(null);
-
-const [openMessageMenuId, setOpenMessageMenuId] =
-  useState<number | null>(null);
 
 const [deletingMessageId, setDeletingMessageId] =
   useState<number | null>(null);
@@ -195,23 +94,6 @@ const [deletingMessageId, setDeletingMessageId] =
     }
   };
 
-  const loadMessages = async (
-    conversationId: number,
-    showLoader = false
-  ) => {
-    if (showLoader) setMessagesLoading(true);
-
-    try {
-      const data = await api.getConversationMessages(conversationId);
-      setMessages(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Could not load messages'
-      );
-    } finally {
-      if (showLoader) setMessagesLoading(false);
-    }
-  };
 
   // Load conversations and refresh the list.
   useEffect(() => {
@@ -310,10 +192,34 @@ const [deletingMessageId, setDeletingMessageId] =
     };
   }, [selected?.id]);
 
-  // Scroll to the latest message.
+  const imageAttachmentKey = messages
+    .flatMap(item => item.attachments || [])
+    .filter(file => file.file_type?.startsWith('image/'))
+    .map(file => file.id)
+    .join(',');
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (!imageAttachmentKey) { setAttachmentPreviews({}); return; }
+    let cancelled = false;
+    const createdUrls: string[] = [];
+    const imageFiles = messages.flatMap(item => item.attachments || []).filter(file => file.file_type?.startsWith('image/'));
+    const load = async () => {
+      const entries = await Promise.all(imageFiles.map(async file => {
+        try {
+          const token = localStorage.getItem('universe_token');
+          const response = await fetch(`/api/messages/attachments/${file.id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+          if (!response.ok) return null;
+          const url = URL.createObjectURL(await response.blob());
+          createdUrls.push(url);
+          return [file.id, url] as const;
+        } catch { return null; }
+      }));
+      if (!cancelled) setAttachmentPreviews(Object.fromEntries(entries.filter(Boolean) as Array<readonly [number, string]>));
+    };
+    void load();
+    return () => { cancelled = true; createdUrls.forEach(url => URL.revokeObjectURL(url)); };
+  }, [imageAttachmentKey]);
+
 
   // Search students.
   useEffect(() => {
@@ -360,7 +266,6 @@ const [deletingMessageId, setDeletingMessageId] =
     setSearch('');
     setMessage('');
     setReplyingTo(null);
-setOpenMessageMenuId(null);
     setError('');
     setSelectedFiles([]);
   };
@@ -401,9 +306,11 @@ setOpenMessageMenuId(null);
       setSearch('');
       setMessage('');
       setReplyingTo(null);
-setOpenMessageMenuId(null);
       setSelectedFiles([]);
       setError('');
+      const modal = document.getElementById('chathive-invite-people');
+      const modalApi = (window as unknown as { bootstrap?: { Modal?: { getOrCreateInstance: (el: Element) => { hide: () => void } } } }).bootstrap?.Modal;
+      if (modal && modalApi) modalApi.getOrCreateInstance(modal).hide();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Could not start conversation'
@@ -413,7 +320,7 @@ setOpenMessageMenuId(null);
 
   // Handle attachment selection.
   const handleFileSelection = (
-    event: React.ChangeEvent<HTMLInputElement>
+    event: ChangeEvent<HTMLInputElement>
   ) => {
     const files = Array.from(event.target.files || []);
     const maxSize = 50 * 1024 * 1024;
@@ -468,7 +375,7 @@ setOpenMessageMenuId(null);
   };
 
   // Send message.
-  const sendMessage = async (event: React.FormEvent) => {
+  const sendMessage = async (event: FormEvent) => {
     event.preventDefault();
 
     const body = message.trim();
@@ -511,7 +418,6 @@ setOpenMessageMenuId(null);
       setSelectedFiles([]);
 
       setReplyingTo(null);
-setOpenMessageMenuId(null);
 
       void loadConversations();
     } catch (err) {
@@ -526,8 +432,7 @@ setOpenMessageMenuId(null);
   // Reply to a message.
 const replyToMessage = (item: DirectMessage) => {
   setReplyingTo(item);
-  setOpenMessageMenuId(null);
-};
+  };
 
 // Cancel reply.
 const cancelReply = () => {
@@ -561,7 +466,6 @@ const deleteMessage = async (item: DirectMessage) => {
       setReplyingTo(null);
     }
 
-    setOpenMessageMenuId(null);
 
     await loadConversations();
   } catch (err) {
@@ -612,563 +516,307 @@ const deleteMessage = async (item: DirectMessage) => {
     return Number(senderId) === Number(user?.id);
   };
 
-  return (
-    <div className="min-h-screen bg-[#f0f2f5] text-slate-800">
-      <Navbar />
+  const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[char] || char));
 
-      <div className="max-w-7xl mx-auto flex">
-        <Sidebar />
+  const avatarHtml = (url?: string | null, size = 'avatar-lg') => url
+    ? `<div class="avatar ${size} flex-shrink-0"><img src="${escapeHtml(url)}" alt="" class="img-fluid" /></div>`
+    : `<div class="avatar ${size} flex-shrink-0 d-flex align-items-center justify-content-center"><i class="fi fi-rr-user"></i></div>`;
 
-        <main className="flex-1 min-w-0 p-4 md:p-6">
-          <div className="mb-6">
-            <h1 className="text-2xl font-bold">Messages</h1>
-            <p className="text-slate-500 text-sm mt-1">
-              Have private conversations with other students.
-            </p>
+  const renderConversationList = () => {
+    const root = rootRef.current?.querySelector<HTMLElement>('[data-chx-slot="conversations"]');
+    if (!root) return;
+    const filtered = conversations.filter(item =>
+      `${item.other_user_name} ${item.last_message || ''} ${item.other_student_id || ''}`
+        .toLowerCase().includes(conversationSearch.toLowerCase())
+    );
+    if (loading) {
+      root.innerHTML = '<div class="text-center text-muted py-5"><span class="spinner-border spinner-border-sm me-2"></span>Loading conversations...</div>';
+      return;
+    }
+    if (!filtered.length) {
+      root.innerHTML = `<div class="text-center text-muted py-5 px-3"><i class="fi fi-rr-comment-alt fs-2 d-block mb-3"></i><p class="mb-1">${conversations.length ? 'No matching conversations' : 'No conversations yet'}</p><small>Start a private conversation with another student</small></div>`;
+      return;
+    }
+    root.innerHTML = filtered.map(item => `
+      <button type="button" data-chx-conversation-id="${item.id}" class="list-group-item list-group-item-action border-bottom-0 d-flex align-items-center gap-3 px-3 rounded-2 text-start ${selected?.id === item.id ? 'active' : ''}">
+        <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1">
+          ${avatarHtml(item.other_user_avatar)}
+          <div class="flex-grow-1 min-w-0">
+            <h6 class="fw-semibold mb-1 text-truncate">${escapeHtml(item.other_user_name)}</h6>
+            <span class="fw-normal text-muted text-truncate-1 d-block">${escapeHtml(item.last_message || 'Start a conversation')}</span>
           </div>
-
-          {error && (
-            <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700">
-              {error}
-              <button
-                onClick={() => setError('')}
-                className="ml-3 underline"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
-          <div className="h-[calc(100vh-190px)] min-h-[500px] flex overflow-hidden rounded-2xl border border-slate-200 bg-white">
-
-            {/* Conversation list */}
-            <section
-              className={`${
-                selected ? 'hidden md:flex' : 'flex'
-              } w-full md:w-80 lg:w-96 flex-col border-r border-slate-200`}
-            >
-              <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                <h2 className="font-semibold">Conversations</h2>
-
-                <button
-                  onClick={() => {
-                    clearTypingTimeout();
-                    setShowNewMessage(true);
-                    setSelected(null);
-                    setSearch('');
-                  }}
-                  className="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 transition text-white"
-                  title="New message"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* New message / student search */}
-              {showNewMessage && (
-                <div className="p-3 border-b border-slate-200">
-                  <div className="flex items-center gap-2 mb-3">
-                    <button
-                      onClick={() => {
-                        setShowNewMessage(false);
-                        setSearch('');
-                      }}
-                      className="text-slate-500 hover:text-slate-900"
-                    >
-                      <ArrowLeft className="w-4 h-4" />
-                    </button>
-
-                    <span className="font-medium text-sm">
-                      New message
-                    </span>
-                  </div>
-
-                  <div className="relative">
-                    <Search className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
-
-                    <input
-                      value={search}
-                      onChange={event => setSearch(event.target.value)}
-                      placeholder="Search students..."
-                      className="w-full rounded-xl bg-slate-100 border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-500"
-                    />
-                  </div>
-
-                  <div className="mt-2 max-h-64 overflow-y-auto">
-                    {searching && (
-                      <div className="p-3 text-center text-slate-500">
-                        <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
-                        Searching...
-                      </div>
-                    )}
-
-                    {!searching &&
-                      search.trim().length >= 2 &&
-                      students.length === 0 && (
-                        <p className="p-3 text-sm text-slate-500">
-                          No students found.
-                        </p>
-                      )}
-
-                    {students.map(student => (
-                      <button
-                        key={student.id}
-                        onClick={() => void startConversation(student)}
-                        className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-slate-100 text-left"
-                      >
-                        {student.avatar_url ? (
-                          <img
-                            src={student.avatar_url}
-                            alt=""
-                            className="w-10 h-10 rounded-full object-cover"
-                          />
-                        ) : (
-                          <UserCircle className="w-10 h-10 text-slate-500" />
-                        )}
-
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">
-                            {student.name}
-                          </p>
-                          <p className="text-xs text-slate-500 truncate">
-                            {student.student_id} · {student.department}
-                          </p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Existing conversations */}
-              <div className="flex-1 overflow-y-auto">
-                {loading ? (
-                  <div className="p-6 text-center text-slate-500">
-                    <Loader2 className="w-5 h-5 animate-spin inline mr-2" />
-                    Loading conversations...
-                  </div>
-                ) : conversations.length === 0 ? (
-                  <div className="p-8 text-center">
-                    <MessageSquare className="w-10 h-10 mx-auto text-slate-400 mb-3" />
-                    <p className="text-slate-600 font-medium">
-                      No conversations yet
-                    </p>
-                    <p className="text-slate-500 text-sm mt-1">
-                      Start a new message with a student.
-                    </p>
-                  </div>
-                ) : (
-                  conversations.map(conversation => (
-                    <button
-                      key={conversation.id}
-                      onClick={() => openConversation(conversation)}
-                      className={`w-full flex items-center gap-3 p-4 text-left border-b border-slate-100 hover:bg-slate-50 transition ${
-                        selected?.id === conversation.id
-                          ? 'bg-slate-100'
-                          : ''
-                      }`}
-                    >
-                      {conversation.other_user_avatar ? (
-                        <img
-                          src={conversation.other_user_avatar}
-                          alt=""
-                          className="w-11 h-11 rounded-full object-cover"
-                        />
-                      ) : (
-                        <UserCircle className="w-11 h-11 text-slate-500" />
-                      )}
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="font-medium text-sm truncate">
-                            {conversation.other_user_name}
-                          </p>
-
-                          <span className="text-[10px] text-slate-500">
-                            {formatTime(conversation.last_message_at)}
-                          </span>
-                        </div>
-
-                        <p className="text-xs text-slate-500 truncate mt-1">
-                          {conversation.last_message ||
-                            'Start a conversation'}
-                        </p>
-                      </div>
-
-                      {conversation.unread_count > 0 && (
-                        <span className="min-w-5 h-5 px-1 rounded-full bg-emerald-600 text-xs flex items-center justify-center text-white">
-                          {conversation.unread_count}
-                        </span>
-                      )}
-                    </button>
-                  ))
-                )}
-              </div>
-            </section>
-
-            {/* Message area */}
-            <section
-              className={`${
-                selected ? 'flex' : 'hidden md:flex'
-              } flex-1 min-w-0 flex-col`}
-            >
-              {selected ? (
-                <>
-                  {/* Conversation header */}
-                  <div className="h-[76px] px-4 border-b border-slate-200 bg-white shadow-sm flex items-center gap-3">
-                    <button
-                      onClick={() => setSelected(null)}
-                      className="md:hidden text-slate-500 hover:text-slate-900"
-                    >
-                      <ArrowLeft className="w-5 h-5" />
-                    </button>
-
-                    {selected.other_user_avatar ? (
-                      <img
-                        src={selected.other_user_avatar}
-                        alt=""
-                        className="w-10 h-10 rounded-full object-cover"
-                      />
-                    ) : (
-                      <UserCircle className="w-10 h-10 text-slate-500" />
-                    )}
-
-                    <div className="min-w-0">
-                      <p className="font-semibold truncate">
-                        {selected.other_user_name}
-                      </p>
-
-                      <p className="text-xs text-slate-500 truncate">
-                        {selected.other_student_id} · {selected.other_user_department}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Messages */}
-                  <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#efeae2]">
-                    {messagesLoading ? (
-                      <div className="text-center text-slate-500 pt-10">
-                        <Loader2 className="w-5 h-5 animate-spin inline mr-2" />
-                        Loading messages...
-                      </div>
-                    ) : messages.length === 0 ? (
-                      <div className="h-full flex flex-col items-center justify-center text-center">
-                        <MessageSquare className="w-12 h-12 text-slate-400 mb-3" />
-
-                        <p className="text-slate-600 font-medium">
-                          Start the conversation
-                        </p>
-
-                        <p className="text-slate-500 text-sm mt-1">
-                          Send your first private message.
-                        </p>
-                      </div>
-                    ) : (
-                      messages.map((item, index) => {
-                        const currentDate = new Date(item.created_at);
-
-                        const previousDate =
-                          index > 0
-                            ? new Date(messages[index - 1].created_at)
-                            : null;
-
-                        const showDate =
-                          !previousDate ||
-                          currentDate.toDateString() !==
-                            previousDate.toDateString();
-
-                        return (
-                          <React.Fragment key={item.id}>
-                            {showDate && (
-                              <div className="flex justify-center py-3">
-                                <span className="bg-white/90 text-slate-500 text-[11px] px-4 py-1.5 rounded-full shadow-sm">
-                                  {formatDateLabel(item.created_at)}
-                                </span>
-                              </div>
-                            )}
-
-                            <div
-                              className={`flex ${
-                                isMine(item.sender_id)
-                                  ? 'justify-end'
-                                  : 'justify-start'
-                              }`}
-                            >
-                              <div
-  className={`relative max-w-[85%] md:max-w-[70%] rounded-2xl px-4 py-2.5 shadow-sm ${
-    isMine(item.sender_id)
-      ? 'bg-[#d9fdd3] text-slate-800 rounded-br-md'
-      : 'bg-white text-slate-800 rounded-bl-md'
-  }`}
->
-  {/* Message actions */}
-  <div className="flex items-center justify-end gap-2 mb-1">
-    <button
-      type="button"
-      onClick={() => replyToMessage(item)}
-      className="p-1 rounded-md text-slate-500 hover:bg-black/10"
-      title="Reply"
-    >
-      <Reply className="w-4 h-4" />
-    </button>
-
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() =>
-          setOpenMessageMenuId(
-            openMessageMenuId === item.id ? null : item.id
-          )
-        }
-        className="p-1 rounded-md text-slate-500 hover:bg-black/10"
-        title="More options"
-      >
-        <MoreVertical className="w-4 h-4" />
-      </button>
-
-      {openMessageMenuId === item.id && (
-        <div className="absolute right-0 top-full z-20 mt-1 w-40 rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
-          <button
-            type="button"
-            onClick={() => replyToMessage(item)}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
-          >
-            <Reply className="w-4 h-4" />
-            Reply
-          </button>
-
-          {isMine(item.sender_id) && (
-            <button
-              type="button"
-              disabled={deletingMessageId === item.id}
-              onClick={() => void deleteMessage(item)}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
-            >
-              {deletingMessageId === item.id ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Trash2 className="w-4 h-4" />
-              )}
-              Delete for everyone
-            </button>
-          )}
         </div>
-      )}
-    </div>
-  </div>
+        <div class="text-end ms-auto flex-shrink-0">
+          <div class="fs-12 fw-normal text-nowrap text-muted">${escapeHtml(formatTime(item.last_message_at))}</div>
+          ${item.unread_count > 0 ? `<div class="badge bg-warning-subtle text-warning mt-2">${item.unread_count}</div>` : ''}
+        </div>
+      </button>`).join('');
+  };
 
-  {/* Original message being replied to */}
-  {item.reply_to_message_id && (
-    <div className="mb-2 rounded-lg border-l-4 border-emerald-500 bg-black/5 px-3 py-2">
-      <p className="text-[11px] font-semibold text-emerald-700">
-        {item.reply_to_sender_name || 'Original sender'}
-      </p>
-
-      <p className="text-xs text-slate-600 whitespace-pre-wrap break-words line-clamp-3">
-        {item.reply_to_body || 'Original message unavailable'}
-      </p>
-    </div>
-  )}
-
-  {/* Message text */}
-  {item.body && (
-    <p className="text-sm whitespace-pre-wrap break-words">
-      {item.body}
-    </p>
-  )}
-
-  {/* Attachments */}
-  {item.attachments?.map(attachment => (
-    <MessageAttachmentPreview
-      key={attachment.id}
-      attachment={attachment}
-      onError={setError}
-    />
-  ))}
-
-  {/* Time and read receipt */}
-  <div className="flex items-center justify-end gap-1 mt-1">
-    <span className="text-[10px] text-slate-500">
-      {formatTime(item.created_at)}
-    </span>
-
-    {isMine(item.sender_id) && (
-      <CheckCheck
-        className={`w-4 h-4 ${
-          Number(item.is_read) === 1
-            ? 'text-blue-500'
-            : 'text-slate-400'
-        }`}
-      />
-    )}
-  </div>
-</div>
-                            </div>
-                          </React.Fragment>
-                        );
-                      })
-                    )}
-
-                    <div ref={bottomRef} />
-                  </div>
-
-                  {/* Message composer */}
-                  <form
-                    onSubmit={sendMessage}
-                    className="p-3 md:p-4 border-t border-slate-200 bg-white"
-                  >
-
-                    {/* Reply preview */}
-{replyingTo && (
-  <div className="mb-3 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-    <div className="w-1 self-stretch rounded-full bg-emerald-600" />
-
-    <div className="flex-1 min-w-0">
-      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
-        <Reply className="w-4 h-4" />
-        Replying to {replyingTo.sender_name}
-      </div>
-
-      <p className="text-xs text-slate-600 truncate mt-1">
-        {replyingTo.body ||
-          (replyingTo.attachments?.length
-            ? 'Attachment'
-            : 'Message')}
-      </p>
-    </div>
-
-    <button
-      type="button"
-      onClick={cancelReply}
-      className="p-2 rounded-lg hover:bg-emerald-100 text-slate-500"
-      title="Cancel reply"
-    >
-      <X className="w-4 h-4" />
-    </button>
-  </div>
-)}
-                    {/* Typing indicator */}
-                    {otherIsTyping && (
-                      <div className="px-3 pb-2 text-xs text-emerald-600 font-medium animate-pulse">
-                        {selected.other_user_name} is typing...
-                      </div>
-                    )}
-
-                    {/* Selected attachments */}
-                    {selectedFiles.length > 0 && (
-                      <div className="flex flex-wrap gap-2 mb-3">
-                        {selectedFiles.map((file, index) => (
-                          <div
-                            key={`${file.name}-${index}`}
-                            className="flex items-center gap-2 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 max-w-full"
-                          >
-                            {file.type.startsWith('image/') ? (
-                              <ImageIcon className="w-4 h-4 text-emerald-600 shrink-0" />
-                            ) : (
-                              <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
-                            )}
-
-                            <span className="text-xs text-slate-700 truncate max-w-40">
-                              {file.name}
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={() => removeSelectedFile(index)}
-                              className="text-slate-500 hover:text-red-600"
-                              title="Remove file"
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-3">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        multiple
-                        accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,.jpg,.jpeg,.png,.gif,.webp,.mp4,.webm"
-                        onChange={handleFileSelection}
-                        className="hidden"
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          fileInputRef.current?.click()
-                        }
-                        disabled={sending || selectedFiles.length >= 10}
-                        className="p-3 rounded-full text-slate-500 hover:bg-slate-100 disabled:opacity-40"
-                        title="Attach files"
-                      >
-                        <Paperclip className="w-5 h-5" />
-                      </button>
-
-                      <input
-                        value={message}
-                        onChange={event =>
-                          updateTyping(event.target.value)
-                        }
-                        placeholder="Write a message..."
-                        maxLength={5000}
-                        className="flex-1 min-w-0 rounded-full bg-[#f0f2f5] border border-transparent px-5 py-3 text-sm outline-none focus:border-emerald-500"
-                      />
-
-                      <button
-                        type="submit"
-                        disabled={
-                          (!message.trim() &&
-                            selectedFiles.length === 0) ||
-                          sending
-                        }
-                        className="p-3 rounded-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition text-white"
-                        title="Send message"
-                      >
-                        {sending ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : (
-                          <Send className="w-5 h-5" />
-                        )}
-                      </button>
-                    </div>
-
-                    <p className="text-[10px] text-slate-400 mt-2 ml-2">
-                      Up to 10 files · Maximum 50 MB per file
-                    </p>
-                  </form>
-                </>
-              ) : (
-                <div className="flex-1 flex flex-col items-center justify-center text-center p-6">
-                  <div className="w-16 h-16 rounded-2xl bg-emerald-50 flex items-center justify-center mb-4">
-                    <MessageSquare className="w-8 h-8 text-emerald-600" />
-                  </div>
-
-                  <h3 className="text-lg font-semibold">
-                    Your messages
-                  </h3>
-
-                  <p className="text-sm text-slate-500 mt-2 max-w-sm">
-                    Select a conversation or start a new one to message another student privately.
-                  </p>
-
-                  <button
-                    onClick={() => {
-                      setShowNewMessage(true);
-                      setSearch('');
-                    }}
-                    className="mt-5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white"
-                  >
-                    New message
-                  </button>
-                </div>
-              )}
-            </section>
+  const renderChatHeader = () => {
+    const root = rootRef.current?.querySelector<HTMLElement>('[data-chx-slot="chat-header"]');
+    const wrapper = root?.closest<HTMLElement>('.chathive-content-header');
+    if (!root || !wrapper) return;
+    if (!selected) {
+      wrapper.classList.add('d-none');
+      root.innerHTML = '';
+      return;
+    }
+    wrapper.classList.remove('d-none');
+    root.innerHTML = `
+      <div class="page-header-left hstack gap-4 min-w-0">
+        <button type="button" class="btn btn-icon btn-light d-xl-none" data-chx-action="back"><i class="fi fi-rr-angle-left"></i></button>
+        <a class="d-flex align-items-center justify-content-center gap-3 min-w-0" href="javascript:void(0);" data-chx-action="profile">
+          ${avatarHtml(selected.other_user_avatar)}
+          <div class="d-none d-sm-block min-w-0">
+            <div class="mb-1 fw-semibold fs-14 text-truncate">${escapeHtml(selected.other_user_name)}</div>
+            <div class="typing ${otherIsTyping ? 'text-success fst-italic' : 'text-muted'}"><span class="fs-12 fw-medium">${otherIsTyping ? 'Typing' : escapeHtml(selected.other_student_id || 'UniverseDIU student')}</span>${otherIsTyping ? '<span class="wave ms-2"><span class="dot wd-3 ht-3 bg-success"></span><span class="dot wd-3 ht-3 bg-success"></span><span class="dot wd-3 ht-3 bg-success"></span></span>' : ''}</div>
           </div>
-        </main>
+        </a>
       </div>
-    </div>
+      <div class="page-header-right ms-auto"><div class="d-flex align-items-center justify-content-center"><div class="hstack gap-1">
+        <button type="button" class="btn btn-sm btn-icon btn-light" data-chx-unsupported="Voice calls"><i class="fi fi-rr-phone-call"></i></button>
+        <button type="button" class="btn btn-sm btn-icon btn-light" data-chx-unsupported="Video calls"><i class="fi fi-rr-video-plus"></i></button>
+        <button type="button" class="btn btn-sm btn-icon btn-light" data-bs-toggle="offcanvas" data-bs-target="#offcanvasPersonalChat"><i class="fi fi-rr-info"></i></button>
+        <button type="button" class="btn btn-sm btn-icon btn-light" data-chx-unsupported="Starred messages"><i class="fi fi-rr-star"></i></button>
+        <div class="dropdown"><button type="button" class="btn btn-sm btn-icon btn-light" data-bs-toggle="dropdown"><i class="fi fi-rr-menu-dots-vertical"></i></button><ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" data-chx-unsupported="Starred messages">Add to Favorite</button></li><li><button class="dropdown-item" data-chx-unsupported="Mute notifications">Mute Notifications</button></li><li><button class="dropdown-item" data-chx-unsupported="Archive">Archive</button></li></ul></div>
+      </div></div></div>`;
+  };
+
+  const renderMessages = () => {
+    const root = rootRef.current?.querySelector<HTMLElement>('[data-chx-slot="messages"]');
+    const wrapper = root?.closest<HTMLElement>('.chathive-content-body');
+    if (!root || !wrapper) return;
+    if (!selected) {
+      root.innerHTML = `<div class="d-flex flex-column align-items-center justify-content-center text-center h-100 py-5"><div class="avatar avatar-xxl rounded bg-body-tertiary d-flex align-items-center justify-content-center"><i class="fi fi-rr-comment-alt fs-2"></i></div><h3 class="mt-4">Your messages</h3><p class="text-muted" style="max-width:420px">Select a conversation or start a new one to message another student privately.</p><button type="button" class="btn btn-primary rounded-pill px-4" data-chx-open-new><i class="fi fi-rr-plus me-2"></i>New message</button></div>`;
+      return;
+    }
+    if (messagesLoading) {
+      root.innerHTML = '<div class="text-center text-muted py-5"><span class="spinner-border spinner-border-sm me-2"></span>Loading messages...</div>';
+      return;
+    }
+    if (!messages.length) {
+      root.innerHTML = `<div class="d-flex flex-column align-items-center justify-content-center text-center h-100 py-5"><div class="avatar avatar-xxl rounded bg-body-tertiary d-flex align-items-center justify-content-center"><i class="fi fi-rr-comment-alt fs-2"></i></div><h4 class="mt-4">Start the conversation</h4><p class="text-muted">Send your first private message to ${escapeHtml(selected.other_user_name)}.</p></div>`;
+      return;
+    }
+    root.innerHTML = `<div class="chx-message-stream w-100">${messages.map((item,index) => {
+      const date = new Date(item.created_at);
+      const prev = index ? new Date(messages[index - 1].created_at) : null;
+      const mine = isMine(item.sender_id);
+      const day = (!prev || date.toDateString() !== prev.toDateString()) ? `<div class="chathive-chat-date"><span>${escapeHtml(formatDateLabel(item.created_at))}</span></div>` : '';
+      const reply = item.reply_to_message_id ? `<div class="rounded border-start border-3 p-2 mb-2 bg-body-tertiary small"><strong>${escapeHtml(item.reply_to_sender_name || 'Reply')}</strong><div class="text-muted text-truncate">${escapeHtml(item.reply_to_body || 'Original message unavailable')}</div></div>` : '';
+      const files = (item.attachments || []).map(file => `${attachmentPreviews[file.id] ? `<a class="d-block mb-2" href="${escapeHtml(attachmentPreviews[file.id])}" target="_blank" rel="noreferrer"><img src="${escapeHtml(attachmentPreviews[file.id])}" alt="${escapeHtml(file.file_name)}" class="img-fluid rounded" style="max-height:240px;object-fit:contain" /></a>` : ''}<div class="d-flex align-items-center gap-3 border rounded p-3 mt-2"><i class="fi fi-rr-file fs-4"></i><div class="min-w-0 flex-grow-1"><div class="small fw-semibold text-truncate">${escapeHtml(file.file_name)}</div><small class="text-muted">${escapeHtml(formatFileSize(file.file_size))}</small></div><button type="button" class="btn btn-icon btn-light" data-chx-download-attachment="${file.id}" title="Download"><i class="fi fi-rr-download"></i></button></div>`).join('');
+      return `${day}<div class="chathive-chat-wrapper max-wd-600 d-flex align-items-end gap-3 mb-16 ${mine ? 'flex-row-reverse ms-auto chathive-chat-reply' : ''}">
+        ${avatarHtml(mine ? null : selected.other_user_avatar)}
+        <div class="chathive-chat-items w-100">
+          ${reply}
+          <div class="chathive-chat-item d-flex align-items-center mb-2 ${mine ? 'flex-row-reverse' : ''}">
+            <div class="chathive-chat-text p-3 rounded bg-body-tertiary text-dark">${item.body ? `<p class="mb-0 text-break">${escapeHtml(item.body).replace(/\n/g,'<br>')}</p>` : ''}${files}</div>
+            <div class="chathive-chat-action d-none d-sm-flex align-items-center gap-2 mx-2 ${mine ? 'flex-row-reverse' : ''}">
+              <div class="btn btn-icon btn-icon-md btn-light" data-bs-toggle="tooltip" data-bs-trigger="hover" title="${escapeHtml(formatTime(item.created_at))}"><i class="fi fi-rr-time-quarter-to fs-15"></i></div>
+              <div class="personal-chat-reaction"><button type="button" class="btn btn-icon btn-icon-md btn-light" data-bs-toggle="dropdown"><i class="fi fi-rr-smile fs-15"></i></button><div class="dropdown-menu rounded-pill py-2 px-2"><div class="d-flex align-items-center justify-content-center gap-3">${['social-network','hand','heart','frown','meh','smile','star'].map((icon,index) => `<button type="button" class="btn btn-link p-0 ${['text-warning','text-dark','text-danger','text-info','text-primary','text-success','text-warning'][index]}" data-chx-unsupported="Message reactions"><i class="fi fi-rr-${icon}"></i></button>`).join('')}</div></div></div>
+              <div class="dropdown"><button type="button" class="btn btn-icon btn-icon-md btn-light" data-bs-toggle="dropdown"><i class="fi fi-rr-menu-dots-vertical fs-15"></i></button><ul class="dropdown-menu"><li><button type="button" class="dropdown-item" data-chx-reply="${item.id}">Reply</button></li>${mine ? `<li><button type="button" class="dropdown-item text-danger" data-chx-delete="${item.id}" ${deletingMessageId === item.id ? 'disabled' : ''}>Delete for everyone</button></li>` : ''}</ul></div>
+            </div>
+          </div>
+          <div class="small text-muted ${mine ? 'text-end' : ''}">${escapeHtml(formatTime(item.created_at))} ${mine ? `<i class="fi fi-rr-check-double ${Number(item.is_read) === 1 ? 'text-primary' : ''}"></i>` : ''}</div>
+        </div>
+      </div>`;
+    }).join('')}<div data-chx-bottom></div>${otherIsTyping ? `<div class="d-flex align-items-center gap-2 text-muted small py-2"><span class="spinner-grow spinner-grow-sm"></span>${escapeHtml(selected.other_user_name)} is typing...</div>` : ''}</div>`;
+    root.querySelector('[data-chx-bottom]')?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  };
+
+  const renderComposer = () => {
+    const root = rootRef.current?.querySelector<HTMLElement>('[data-chx-slot="composer"]');
+    const wrapper = root?.closest<HTMLElement>('.chathive-content-footer');
+    if (!root || !wrapper) return;
+    if (!selected) {
+      wrapper.classList.add('d-none');
+      root.innerHTML = '';
+      return;
+    }
+    wrapper.classList.remove('d-none');
+    root.innerHTML = `
+      <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <div class="dropdown d-none d-sm-block"><button type="button" class="btn btn-icon btn-light" data-bs-toggle="dropdown"><i class="fi fi-rr-plus"></i></button><ul class="dropdown-menu"><li><button class="dropdown-item" data-chx-unsupported="Message templates">Save as Template</button></li><li><button class="dropdown-item" data-chx-unsupported="Message templates">Manage Template</button></li></ul></div>
+        <div class="dropdown"><button type="button" class="btn btn-icon btn-light" data-bs-toggle="dropdown"><i class="fi fi-rr-clip"></i></button><ul class="dropdown-menu"><li><button class="dropdown-item" data-chx-upload="files">Upload Images</button></li><li><button class="dropdown-item" data-chx-upload="files">Upload Documents</button></li></ul></div>
+        <button type="button" class="btn btn-icon btn-light d-none d-sm-inline-flex" data-chx-unsupported="Voice calls"><i class="fi fi-rr-phone-call"></i></button>
+      </div>
+      <form data-chx-send-form class="w-100 mx-3 position-relative chx-message-form">
+        ${replyingTo ? `<div class="border-start border-3 border-primary bg-body-tertiary rounded p-2 mb-2 d-flex align-items-center justify-content-between"><div class="min-w-0"><strong class="small">Replying to ${escapeHtml(replyingTo.sender_name)}</strong><div class="small text-muted text-truncate">${escapeHtml(replyingTo.body || 'Attachment')}</div></div><button type="button" class="btn btn-sm btn-light" data-chx-cancel-reply><i class="fi fi-rr-cross"></i></button></div>` : ''}
+        ${selectedFiles.length ? `<div class="d-flex flex-wrap gap-2 mb-2">${selectedFiles.map((file,index) => `<span class="badge bg-body-secondary text-body rounded-pill p-2">${escapeHtml(file.name)} <button type="button" class="btn-close ms-1" aria-label="Remove" data-chx-remove-file="${index}"></button></span>`).join('')}</div>` : ''}
+        <input type="file" multiple class="d-none" data-chx-file-input accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,.jpg,.jpeg,.png,.gif,.webp,.mp4,.webm" />
+        <div class="input-group"><input class="form-control emoji-input rounded-pill px-4" data-chx-message-input value="${escapeHtml(message)}" placeholder="Type your message here..." maxlength="5000" autocomplete="off" /><button type="button" class="btn btn-icon btn-light" data-chx-unsupported="Emoji picker"><i class="fi fi-rr-smile"></i></button></div>
+        <small class="fs-12 text-muted ms-3">Enter to send · Up to 10 files · Maximum 50 MB per file</small>
+      </form>
+      <button class="btn btn-icon btn-primary rounded-circle flex-shrink-0" type="button" data-chx-send-button ${(!message.trim() && !selectedFiles.length) || sending ? 'disabled' : ''}>${sending ? '<span class="spinner-border spinner-border-sm"></span>' : '<i class="fi fi-rr-paper-plane"></i>'}</button>`;
+  };
+
+  const renderStudentResults = () => {
+    const root = rootRef.current?.querySelector<HTMLElement>('[data-chx-slot="students"]');
+    if (!root) return;
+    if (search.trim().length < 2) {
+      root.innerHTML = '<div class="text-center text-muted py-4">Type at least 2 characters to search students.</div>';
+      return;
+    }
+    if (searching) {
+      root.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Searching students...</div>';
+      return;
+    }
+    if (!students.length) {
+      root.innerHTML = '<div class="text-center text-muted py-4">No students found.</div>';
+      return;
+    }
+    root.innerHTML = `<div class="list-group list-group-flush">${students.map(student => `<button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-3 text-start" data-chx-student-id="${student.id}">${avatarHtml(student.avatar_url)}<span class="flex-grow-1 min-w-0"><strong class="d-block text-truncate">${escapeHtml(student.name)}</strong><small class="text-muted d-block text-truncate">${escapeHtml(student.student_id || student.email)}${student.department ? ` · ${escapeHtml(student.department)}` : ''}</small></span><i class="fi fi-rr-angle-right"></i></button>`).join('')}</div>`;
+  };
+
+  const renderProfile = () => {
+    const root = rootRef.current?.querySelector<HTMLElement>('[data-chx-slot="profile"]');
+    if (!root) return;
+    if (!selected) {
+      root.innerHTML = '<div class="text-center py-5 text-muted">Select a conversation to view student details.</div>';
+      return;
+    }
+    root.innerHTML = `<div class="text-center py-4">${avatarHtml(selected.other_user_avatar, 'avatar-xxl')}<h5 class="mt-3 mb-1">${escapeHtml(selected.other_user_name)}</h5><p class="text-muted small">${escapeHtml(selected.other_user_email || '')}</p><div class="border-top mt-4 pt-3 text-start"><div class="mb-2"><small class="text-muted">Student ID</small><div>${escapeHtml(selected.other_student_id || 'Not available')}</div></div><div class="mb-2"><small class="text-muted">Department</small><div>${escapeHtml(selected.other_user_department || 'Not available')}</div></div><div><small class="text-muted">Batch</small><div>${escapeHtml(selected.other_user_batch || 'Not available')}</div></div></div></div>`;
+  };
+
+  useEffect(() => { if (templateHtml) renderConversationList(); }, [templateHtml, conversations, selected, loading, conversationSearch]);
+  useEffect(() => { if (templateHtml) renderChatHeader(); }, [templateHtml, selected, otherIsTyping]);
+  useEffect(() => { if (templateHtml) renderMessages(); }, [templateHtml, selected, messages, messagesLoading, deletingMessageId, otherIsTyping, attachmentPreviews]);
+  useEffect(() => { if (templateHtml) renderComposer(); }, [templateHtml, selected, selectedFiles, replyingTo, sending]);
+  useEffect(() => { if (templateHtml) renderStudentResults(); }, [templateHtml, students, search, searching]);
+  useEffect(() => { if (templateHtml) renderProfile(); }, [templateHtml, selected]);
+  useEffect(() => {
+    if (!rootRef.current || !templateHtml) return;
+    const host = rootRef.current.querySelector<HTMLElement>('[data-chx-toast]');
+    if (!host) return;
+    host.innerHTML = toast ? `<div class="alert alert-dark shadow-lg border-0 mb-0" role="status"><i class="fi fi-rr-info me-2"></i>${escapeHtml(toast)}</div>` : '';
+  }, [templateHtml, toast]);
+  useEffect(() => { if (error) showToast(error); }, [error]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !templateHtml) return;
+
+    const onClick = (event: Event) => {
+      const target = event.target as HTMLElement;
+      const conversation = target.closest<HTMLElement>('[data-chx-conversation-id]');
+      if (conversation) {
+        const item = conversations.find(value => value.id === Number(conversation.dataset.chxConversationId));
+        if (item) openConversation(item);
+        return;
+      }
+      const student = target.closest<HTMLElement>('[data-chx-student-id]');
+      if (student) {
+        const item = students.find(value => value.id === Number(student.dataset.chxStudentId));
+        if (item) void startConversation(item);
+        return;
+      }
+      const reply = target.closest<HTMLElement>('[data-chx-reply]');
+      if (reply) {
+        const item = messages.find(value => value.id === Number(reply.dataset.chxReply));
+        if (item) replyToMessage(item);
+        return;
+      }
+      const remove = target.closest<HTMLElement>('[data-chx-delete]');
+      if (remove) {
+        const item = messages.find(value => value.id === Number(remove.dataset.chxDelete));
+        if (item) void deleteMessage(item);
+        return;
+      }
+      const download = target.closest<HTMLElement>('[data-chx-download-attachment]');
+      if (download) {
+        const id = Number(download.dataset.chxDownloadAttachment);
+        const attachment = messages.flatMap(item => item.attachments || []).find(file => file.id === id);
+        if (attachment) void api.downloadMessageAttachment(attachment).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Download failed'));
+        return;
+      }
+      const upload = target.closest<HTMLElement>('[data-chx-upload]');
+      if (upload) {
+        root.querySelector<HTMLInputElement>('[data-chx-file-input]')?.click();
+        return;
+      }
+      const removeFile = target.closest<HTMLElement>('[data-chx-remove-file]');
+      if (removeFile) {
+        removeSelectedFile(Number(removeFile.dataset.chxRemoveFile));
+        return;
+      }
+      if (target.closest('[data-chx-cancel-reply]')) { cancelReply(); return; }
+      if (target.closest('[data-chx-send-button]')) { root.querySelector<HTMLFormElement>('[data-chx-send-form]')?.requestSubmit(); return; }
+      if (target.closest('[data-chx-open-new]')) {
+        setShowNewMessage(true); setSearch('');
+        const modal = root.querySelector<HTMLElement>('#chathive-invite-people');
+        const modalApi = (window as unknown as { bootstrap?: { Modal?: { getOrCreateInstance: (el: Element) => { show: () => void } } } }).bootstrap?.Modal;
+        if (modal && modalApi) modalApi.getOrCreateInstance(modal).show();
+        return;
+      }
+      if (target.closest('[data-chx-action="back"]')) { setSelected(null); return; }
+      if (target.closest('[data-chx-action="profile"]')) return;
+      const unsupported = target.closest<HTMLElement>('[data-chx-unsupported]');
+      if (unsupported) {
+        event.preventDefault();
+        showToast(`${unsupported.dataset.chxUnsupported || 'This feature'} is not available in UniverseDIU messaging yet.`);
+      }
+      if (target.closest('[data-chx-new-message]')) {
+        setShowNewMessage(true); setSearch('');
+      }
+    };
+
+    const onInput = (event: Event) => {
+      const target = event.target as HTMLInputElement;
+      if (target.matches('[data-chx-conversation-search]')) setConversationSearch(target.value);
+      if (target.matches('[data-chx-student-search]')) { setSearch(target.value); setShowNewMessage(true); }
+      if (target.matches('[data-chx-message-input]')) {
+        updateTyping(target.value);
+        const send = root.querySelector<HTMLButtonElement>('[data-chx-send-button]');
+        if (send) send.disabled = (!target.value.trim() && selectedFiles.length === 0) || sending;
+      }
+    };
+
+    const onChange = (event: Event) => {
+      const target = event.target as HTMLInputElement;
+      if (target.matches('[data-chx-file-input]')) {
+        handleFileSelection({ target } as ChangeEvent<HTMLInputElement>);
+      }
+    };
+
+    const onSubmit = (event: Event) => {
+      const target = event.target as HTMLFormElement;
+      if (target.matches('[data-chx-send-form]')) {
+        event.preventDefault();
+        void sendMessage(event as unknown as FormEvent);
+      } else if (target.matches('.chathive-asidebar-search')) {
+        event.preventDefault();
+      }
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLInputElement;
+      if (target.matches('[data-chx-message-input]') && event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        root.querySelector<HTMLFormElement>('[data-chx-send-form]')?.requestSubmit();
+      }
+    };
+
+    const onModalHidden = () => { setShowNewMessage(false); setSearch(''); };
+    root.addEventListener('click', onClick);
+    root.addEventListener('input', onInput);
+    root.addEventListener('change', onChange);
+    root.addEventListener('submit', onSubmit);
+    root.addEventListener('keydown', onKeyDown);
+    root.querySelector('#chathive-invite-people')?.addEventListener('hidden.bs.modal', onModalHidden);
+    return () => {
+      root.removeEventListener('click', onClick);
+      root.removeEventListener('input', onInput);
+      root.removeEventListener('change', onChange);
+      root.removeEventListener('submit', onSubmit);
+      root.removeEventListener('keydown', onKeyDown);
+      root.querySelector('#chathive-invite-people')?.removeEventListener('hidden.bs.modal', onModalHidden);
+    };
+  }, [templateHtml, conversations, selected, messages, students, search, showNewMessage, selectedFiles, replyingTo, message, sending]);
+
+  return (
+    <div ref={rootRef} className="chx-template-mount" dangerouslySetInnerHTML={{ __html: templateHtml || (error ? `<div class="alert alert-danger m-4">${escapeHtml(error)}</div>` : '<div class="d-flex align-items-center justify-content-center min-vh-100 text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Loading Chathive messages...</div>') }} />
   );
 }
