@@ -40,19 +40,48 @@ export function MessagesPage() {
   const toastTimerRef = useRef<number | null>(null);
   const showToast = (value: string) => { setToast(value); if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current); toastTimerRef.current = window.setTimeout(() => setToast(''), 2800); };
   useEffect(() => () => { if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current); }, []);
+  // Load the original Chathive scripts only after its HTML has been mounted.
+  // This preserves the template's Bootstrap dropdowns, offcanvas, navigation,
+  // theme controls, tooltips and chat-specific behavior inside the React page.
   useEffect(() => {
-    const loadScript = (src: string, marker: string) => {
-      if (document.querySelector(`script[data-${marker}]`)) return;
+    if (!templateHtml) return;
+    let cancelled = false;
+
+    const loadScript = (src: string, marker: string) => new Promise<void>((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>(`script[data-${marker}]`);
+      if (existing?.dataset.loaded === 'true') { resolve(); return; }
+      if (existing) {
+        existing.addEventListener('load', () => resolve(), { once: true });
+        existing.addEventListener('error', () => reject(new Error(`Could not load ${src}`)), { once: true });
+        return;
+      }
       const script = document.createElement('script');
       script.src = src;
       script.async = false;
       script.setAttribute(`data-${marker}`, 'true');
+      script.onload = () => { script.dataset.loaded = 'true'; resolve(); };
+      script.onerror = () => reject(new Error(`Could not load ${src}`));
       document.body.appendChild(script);
+    });
+
+    const initializeTemplate = async () => {
+      try {
+        await loadScript('/chathive/assets/js/vendors.min.js', 'chathive-vendors');
+        await loadScript('/chathive/assets/js/color-modes.min.js', 'chathive-colormodes');
+        await loadScript('/chathive/assets/vendors/select2/js/select2.full.min.js', 'chathive-select2');
+        await loadScript('/chathive/assets/vendors/glightbox/js/glightbox.min.js', 'chathive-glightbox');
+        await loadScript('/chathive/assets/js/plugins/select2-active.min.js', 'chathive-select2-active');
+        await loadScript('/chathive/assets/js/common-init.min.js', 'chathive-common');
+        await loadScript('/chathive/assets/js/apps/chat/chat-personal.min.js', 'chathive-chat-personal');
+        if (!cancelled) window.dispatchEvent(new Event('DOMContentLoaded'));
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not initialize Chathive assets.');
+      }
     };
-    loadScript('/chathive/assets/js/vendors.min.js', 'chathive-vendors');
-    loadScript('/chathive/assets/js/color-modes.min.js', 'chathive-colormodes');
-    loadScript('/chathive/assets/js/common-init.min.js', 'chathive-common');
-  }, []);
+
+    void initializeTemplate();
+    return () => { cancelled = true; };
+  }, [templateHtml]);
 
   useEffect(() => {
     let cancelled = false;
@@ -586,6 +615,11 @@ const deleteMessage = async (item: DirectMessage) => {
   };
 
   const renderMessages = () => {
+    const previousWrapper = rootRef.current?.querySelector<HTMLElement>('.chathive-content-body');
+const wasAtBottom = previousWrapper
+  ? previousWrapper.scrollHeight - previousWrapper.scrollTop - previousWrapper.clientHeight < 100
+  : true;
+const previousScrollTop = previousWrapper?.scrollTop ?? 0;
     const root = rootRef.current?.querySelector<HTMLElement>('[data-chx-slot="messages"]');
     const wrapper = root?.closest<HTMLElement>('.chathive-content-body');
     if (!root || !wrapper) return;
@@ -624,7 +658,11 @@ const deleteMessage = async (item: DirectMessage) => {
         </div>
       </div>`;
     }).join('')}<div data-chx-bottom></div>${otherIsTyping ? `<div class="d-flex align-items-center gap-2 text-muted small py-2"><span class="spinner-grow spinner-grow-sm"></span>${escapeHtml(selected.other_user_name)} is typing...</div>` : ''}</div>`;
-    root.querySelector('[data-chx-bottom]')?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (wasAtBottom) {
+  wrapper.scrollTop = wrapper.scrollHeight;
+} else {
+  wrapper.scrollTop = previousScrollTop;
+}
   };
 
   const renderComposer = () => {
@@ -817,6 +855,6 @@ const deleteMessage = async (item: DirectMessage) => {
   }, [templateHtml, conversations, selected, messages, students, search, showNewMessage, selectedFiles, replyingTo, message, sending]);
 
   return (
-    <div ref={rootRef} className="chx-template-mount" dangerouslySetInnerHTML={{ __html: templateHtml || (error ? `<div class="alert alert-danger m-4">${escapeHtml(error)}</div>` : '<div class="d-flex align-items-center justify-content-center min-vh-100 text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Loading Chathive messages...</div>') }} />
+    <div ref={rootRef} className="chx-template-mount" data-bs-theme="light" dangerouslySetInnerHTML={{ __html: templateHtml || (error ? `<div class="alert alert-danger m-4">${escapeHtml(error)}</div>` : '<div class="d-flex align-items-center justify-content-center min-vh-100 text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Loading Chathive messages...</div>') }} />
   );
 }

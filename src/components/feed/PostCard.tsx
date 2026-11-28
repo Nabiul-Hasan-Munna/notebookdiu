@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ThumbsUp,
@@ -37,9 +37,18 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostUpdated }) => {
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [imageUrls, setImageUrls] = useState<Record<number, string>>({});
 const [selectedImage, setSelectedImage] = useState<string | null>(null);
+const [showAllImages, setShowAllImages] = useState(false);
 const { user: currentUser } = useAuth();
 
 const isOwner = currentUser?.id === post.author.id;
+
+const authorMetaParts = (post.author.meta || '')
+  .split(/â€¢|•/)
+  .map(part => part.trim())
+  .filter(Boolean);
+
+const authorDepartment = authorMetaParts[0] || 'Software Engineering';
+const authorBatch = authorMetaParts[1] || 'Batch 43';
 
 const [isEditing, setIsEditing] = useState(false);
 const [isUpdating, setIsUpdating] = useState(false);
@@ -369,21 +378,6 @@ const handleDeletePost = async () => {
     showToast('Post link copied to clipboard! ðŸ“‹');
   };
 
-  const getBadgeStyle = (type: string) => {
-    switch (type.toLowerCase()) {
-      case 'resource':
-        return 'bg-sky-50 text-sky-700 border-sky-200';
-      case 'knowledge':
-        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
-      case 'question':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
-      case 'project':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-      default:
-        return 'bg-slate-100 text-slate-700 border-slate-200';
-    }
-  };
-
   return (
     <article className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 hover:border-slate-300 transition-all relative">
       {/* Toast Alert */}
@@ -410,9 +404,9 @@ const handleDeletePost = async () => {
               <Link to={`/profile/${post.author.id}`} className="font-bold text-sm text-slate-900 hover:text-blue-600 transition-colors">
                 {post.author.name}
               </Link>
-              <span className="text-xs text-slate-400">â€¢ {post.author.meta.split('â€¢')[1] || 'Batch 43'}</span>
+              <span className="text-xs text-slate-400">• {authorBatch}</span>
             </div>
-            <p className="text-xs text-slate-500">{post.author.meta.split('â€¢')[0] || 'Software Engineering'} â€¢ {new Date(post.createdAt).toLocaleDateString()}</p>
+            <p className="text-xs text-slate-500">{authorDepartment} • {new Date(post.createdAt).toLocaleDateString()}</p>
           </div>
         </div>
 
@@ -460,10 +454,7 @@ const handleDeletePost = async () => {
   </div>
 )}
 
-          <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getBadgeStyle(post.type)} flex items-center gap-1`}>
-            <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
-            {post.type}
-          </span>
+
         </div>
       </div>
 
@@ -606,11 +597,11 @@ const handleDeletePost = async () => {
       {!isEditing && (
         <>
           <div className="space-y-2">
-            <Link to={`/post/${post.id}`} className="block group">
-              <h3 className="text-lg font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+            <Link to={`/post/${post.id}`} className="block">
+              <h3 className="text-lg font-bold text-slate-900">
                 {post.title}
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed mt-1">
+              <p className="text-xs text-slate-600 leading-relaxed mt-1 whitespace-pre-wrap">
                 {post.content}
               </p>
             </Link>
@@ -640,85 +631,85 @@ const handleDeletePost = async () => {
         </>
       )}
 
-      {/* Tags */}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        {post.tags.map((tag, idx) => (
-          <Link
-            key={idx}
-            to={`/explore?search=${encodeURIComponent(tag)}`}
-            className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors"
-          >
-            #{tag}
-          </Link>
-        ))}
-        {post.course && (
-          <Link
-            to={`/courses/${post.course.code}`}
-            className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 transition-colors"
-          >
-            #{post.course.code}
-          </Link>
-        )}
-      </div>
-
       {/* Image Gallery */}
       {imageAttachments.length > 0 && (
-        <div className={`grid gap-2 overflow-hidden rounded-xl ${
-          imageAttachments.length === 1
-            ? 'grid-cols-1'
-            : imageAttachments.length === 2
-              ? 'grid-cols-2'
+        <>
+          <div className={`grid gap-2 overflow-hidden rounded-xl ${
+            imageAttachments.length === 1
+              ? 'grid-cols-1'
               : 'grid-cols-3'
-        }`}>
-          {imageAttachments.slice(0, 3).map((attachment, index) => {
-            const imageUrl = attachment.id
-              ? imageUrls[attachment.id]
-              : null;
+          }`}>
+            {(showAllImages
+              ? imageAttachments
+              : imageAttachments.slice(0, 3)
+            ).map((attachment, index) => {
+              const imageUrl = attachment.id
+                ? imageUrls[attachment.id]
+                : null;
 
-            const isSingle = imageAttachments.length === 1;
-            const hasMore = index === 2 && imageAttachments.length > 3;
+              const isSingle = imageAttachments.length === 1;
+              const hasMore =
+                !showAllImages &&
+                index === 2 &&
+                imageAttachments.length > 3;
 
-            return (
-              <div
-                key={attachment.id || index}
-                className={`relative min-w-0 overflow-hidden ${
-                  isSingle ? 'rounded-lg' : 'aspect-[4/3] rounded-md'
-                }`}
-              >
-                {imageUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedImage(imageUrl)}
-                    className="relative block w-full h-full cursor-zoom-in"
-                  >
-                    <img
-                      src={imageUrl}
-                      alt={attachment.name}
-                      className={`block w-full ${
-                        isSingle
-                          ? 'max-h-[420px] object-contain bg-slate-100'
-                          : 'h-40 sm:h-52 object-cover'
-                      }`}
-                    />
+              return (
+                <div
+                  key={attachment.id || index}
+                  className={`relative min-w-0 overflow-hidden ${
+                    isSingle ? 'rounded-lg' : 'aspect-[4/3] rounded-md'
+                  }`}
+                >
+                  {imageUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (hasMore) {
+                          setShowAllImages(true);
+                        } else {
+                          setSelectedImage(imageUrl);
+                        }
+                      }}
+                      className="relative block w-full h-full cursor-pointer"
+                    >
+                      <img
+                        src={imageUrl}
+                        alt={attachment.name}
+                        className={`block w-full ${
+                          isSingle
+                            ? 'max-h-[420px] object-contain bg-slate-100'
+                            : 'h-40 sm:h-52 object-cover'
+                        }`}
+                      />
 
-                    {hasMore && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xl sm:text-2xl font-semibold">
-                        +{imageAttachments.length - 3} more
-                      </div>
-                    )}
-                  </button>
-                ) : (
-                  <div className="w-full h-40 flex items-center justify-center bg-slate-100 text-sm text-slate-500">
-                    Loading image preview...
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                      {hasMore && (
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xl sm:text-2xl font-semibold">
+                          +{imageAttachments.length - 3} View more
+                        </span>
+                      )}
+                    </button>
+                  ) : (
+                    <div className="w-full h-40 flex items-center justify-center bg-slate-100 text-sm text-slate-500">
+                      Loading image preview...
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {showAllImages && imageAttachments.length > 3 && (
+            <button
+              type="button"
+              onClick={() => setShowAllImages(false)}
+              className="text-sm font-semibold text-slate-600 hover:text-slate-900 mt-2"
+            >
+              Show less
+            </button>
+          )}
+        </>
       )}
-
-      {/* Document Attachments */}
+            {/* Document Attachments */}
       {documentAttachments.length > 0 && (
         <div className={`grid gap-3 ${
           documentAttachments.length === 1

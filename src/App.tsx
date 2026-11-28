@@ -23,7 +23,6 @@ import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminModerationPage } from './pages/admin/AdminModerationPage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 
-import { ScreenSwitcher } from './components/layout/ScreenSwitcher';
 
 // Protected Route Guard for Admin portal
 const AdminRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -105,7 +104,6 @@ export const App: React.FC = () => {
       </Routes>
 
       {/* Floating 12-Screen Preview Switcher Toolbar */}
-      <ScreenSwitcher />
     </>
   );
 };
