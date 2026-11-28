@@ -37,6 +37,10 @@ export interface MessageAttachment {
   file_size: number | null;
   file_type: string | null;
   download_url: string;
+  uploaded_at?: string;
+expires_at?: string;
+file_deleted_at?: string | null;
+is_expired?: number;
 }
 
 export interface DirectMessage {

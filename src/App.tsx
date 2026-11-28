@@ -1,5 +1,13 @@
+
 import React, { useEffect } from 'react';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import {
+  Routes,
+  Route,
+  Navigate,
+  Outlet,
+  useNavigate,
+  useLocation
+} from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 
 import { NotificationsPage } from './pages/NotificationsPage';
@@ -23,21 +31,43 @@ import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminModerationPage } from './pages/admin/AdminModerationPage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 
+// Protect every platform page.
+const ProtectedRoute: React.FC = () => {
+  const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
 
-// Protected Route Guard for Admin portal
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white">
+        <div className="text-center">
+          <div className="w-9 h-9 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm text-slate-300">Verifying your session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  return <Outlet />;
+};
+
+// Admin-only authorization (authentication is already checked above).
 const AdminRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, isAdmin, isLoading } = useAuth();
-  if (isLoading) return null;
-  if (!user || !isAdmin) {
+  const { isAdmin } = useAuth();
+
+  if (!isAdmin) {
     return <Navigate to="/feed" replace />;
   }
+
   return <>{children}</>;
 };
 
 export const App: React.FC = () => {
   const navigate = useNavigate();
 
-  // Keyboard Shortcuts (1-9, 0, -, =) to effortlessly test and navigate all 12 screens
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
@@ -65,10 +95,13 @@ export const App: React.FC = () => {
   }, [navigate]);
 
   return (
-    <>
-      <Routes>
+    <Routes>
+      {/* Public authentication page */}
+      <Route path="/login" element={<LandingLoginPage />} />
+
+      {/* All platform pages require a valid session */}
+      <Route element={<ProtectedRoute />}>
         <Route path="/" element={<Navigate to="/feed" replace />} />
-        <Route path="/login" element={<LandingLoginPage />} />
         <Route path="/feed" element={<HomeFeedPage />} />
         <Route path="/compose" element={<PostComposerPage />} />
         <Route path="/post/:id" element={<PostDetailPage />} />
@@ -82,7 +115,7 @@ export const App: React.FC = () => {
         <Route path="/mobile" element={<MobileViewPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
 
-        {/* Admin Portal Protected Subroutes */}
+        {/* Admin portal: authenticated ADMIN or SUPER_ADMIN only */}
         <Route
           path="/admin"
           element={
@@ -91,19 +124,16 @@ export const App: React.FC = () => {
             </AdminRouteGuard>
           }
         >
-          
           <Route index element={<AdminDashboardPage />} />
           <Route path="users" element={<AdminUsersPage />} />
           <Route path="courses" element={<AdminCoursesPage />} />
           <Route path="moderation" element={<AdminModerationPage />} />
           <Route path="audit" element={<AdminAuditPage />} />
         </Route>
+      </Route>
 
-        {/* Fallback */}
-        <Route path="*" element={<Navigate to="/feed" replace />} />
-      </Routes>
-
-      {/* Floating 12-Screen Preview Switcher Toolbar */}
-    </>
+      {/* Unknown routes */}
+      <Route path="*" element={<Navigate to="/feed" replace />} />
+    </Routes>
   );
 };

@@ -380,41 +380,45 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
     try {
       let courseId = null;
 
-if (courseCode) {
-  const course = await query.get(
-    'SELECT id FROM courses WHERE code = ?',
-    courseCode.trim().toUpperCase()
-  );
+      if (courseCode) {
+        const course = await query.get(
+          "SELECT id FROM courses WHERE code = ?",
+          courseCode.trim().toUpperCase(),
+        );
 
-  if (!course) {
-    for (const file of files) {
-      await unlink(file.path).catch(() => {});
-    }
+        if (!course) {
+          for (const file of files) {
+            await unlink(file.path).catch(() => {});
+          }
 
-    return res.status(404).json({
-      error: "Course not found."
-    });
-  }
+          return res.status(404).json({
+            error: "Course not found.",
+          });
+        }
 
-  const enrollment = await query.get(
-    `SELECT id FROM course_enrollments
+        const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(req.user.role);
+
+        if (!isAdmin) {
+          const enrollment = await query.get(
+            `SELECT id FROM course_enrollments
      WHERE user_id = ? AND course_id = ?`,
-    req.user.id,
-    course.id
-  );
+            req.user.id,
+            course.id,
+          );
 
-  if (!enrollment) {
-    for (const file of files) {
-      await unlink(file.path).catch(() => {});
-    }
+          if (!enrollment) {
+            for (const file of files) {
+              await unlink(file.path).catch(() => {});
+            }
 
-    return res.status(403).json({
-      error: "You must be enrolled in this course to publish here."
-    });
-  }
+            return res.status(403).json({
+              error: "You must be enrolled in this course to publish here.",
+            });
+          }
+        }
 
-  courseId = course.id;
-}
+        courseId = course.id;
+      }
 
       const tagsJson = JSON.stringify(tags);
 
@@ -617,37 +621,86 @@ router.put(
       connection = await pool.getConnection();
       await connection.beginTransaction();
 
-      // Check post ownership.
       const [posts] = await connection.execute(
-        'SELECT id, author_id FROM posts WHERE id = ? FOR UPDATE',
-        [postId]
+        "SELECT id, author_id, course_id FROM posts WHERE id = ? FOR UPDATE",
+        [postId],
       );
 
       if (!posts.length) {
         await connection.rollback();
         await cleanupFiles();
-        return res.status(404).json({ error: 'Post not found.' });
+        return res.status(404).json({ error: "Post not found." });
       }
 
       if (Number(posts[0].author_id) !== Number(userId)) {
         await connection.rollback();
         await cleanupFiles();
         return res.status(403).json({
-          error: 'You are not allowed to edit this post.'
+          error: "You are not allowed to edit this post.",
         });
       }
 
+      // Verify access to the existing course post.
+      const existingPost = posts[0];
+
+      if (existingPost.course_id) {
+        const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(req.user.role);
+
+        if (!isAdmin) {
+          const [enrollments] = await connection.execute(
+            `SELECT id FROM course_enrollments
+       WHERE user_id = ? AND course_id = ?`,
+            [userId, existingPost.course_id],
+          );
+
+          if (!enrollments.length) {
+            await connection.rollback();
+            await cleanupFiles();
+
+            return res.status(403).json({
+              error: "You no longer have access to this course post.",
+            });
+          }
+        }
+      }
+
       // Find the selected course.
-      let courseId = null;
+      let courseId = existingPost.course_id;
 
       if (courseCode?.trim()) {
         const [courses] = await connection.execute(
-          'SELECT id FROM courses WHERE code = ?',
-          [courseCode.trim()]
+          "SELECT id FROM courses WHERE code = ?",
+          [courseCode.trim().toUpperCase()],
         );
 
-        if (courses.length) {
-          courseId = courses[0].id;
+        if (!courses.length) {
+          await connection.rollback();
+          await cleanupFiles();
+
+          return res.status(404).json({
+            error: "Course not found.",
+          });
+        }
+
+        courseId = courses[0].id;
+
+        const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(req.user.role);
+
+        if (!isAdmin) {
+          const [enrollments] = await connection.execute(
+            `SELECT id FROM course_enrollments
+       WHERE user_id = ? AND course_id = ?`,
+            [userId, courseId],
+          );
+
+          if (!enrollments.length) {
+            await connection.rollback();
+            await cleanupFiles();
+
+            return res.status(403).json({
+              error: "You must be enrolled in this course.",
+            });
+          }
         }
       }
 
@@ -663,8 +716,8 @@ router.put(
           courseId,
           JSON.stringify(tags),
           postId,
-          userId
-        ]
+          userId,
+        ],
       );
 
       // Add newly uploaded attachments.
@@ -679,19 +732,18 @@ router.put(
             file.originalname,
             formatFileSize(file.size),
             file.mimetype,
-            file.filename
-          ]
+            file.filename,
+          ],
         );
       }
 
       await connection.commit();
 
       res.json({
-        message: 'Post updated successfully!',
+        message: "Post updated successfully!",
         postId,
-        attachmentCount: files.length
+        attachmentCount: files.length,
       });
-
     } catch (error) {
       if (connection) {
         await connection.rollback().catch(() => {});
@@ -722,6 +774,12 @@ router.post('/:id/helpful', verifyToken, asyncRoute(async (req, res) => {
 
   if (!post) {
     return res.status(404).json({ error: 'Post not found.' });
+  }
+
+  if (!(await canAccessPost(req.user, postId))) {
+    return res.status(403).json({
+      error: "Access denied.",
+    });
   }
 
   const existing = await query.get(

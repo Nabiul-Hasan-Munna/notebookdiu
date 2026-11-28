@@ -69,3 +69,15 @@ export const upload = multer({
     fields: 20
   }
 });
+
+// Messaging-only upload configuration
+// Maximum 5 files, 2 MB per file.
+export const messageUpload = multer({
+  storage,
+  fileFilter,
+  limits: {
+    fileSize: 2 * 1024 * 1024,
+    files: 5,
+    fields: 20
+  }
+});

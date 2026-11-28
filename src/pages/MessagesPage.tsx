@@ -221,17 +221,27 @@ const [deletingMessageId, setDeletingMessageId] =
     };
   }, [selected?.id]);
 
-  const imageAttachmentKey = messages
-    .flatMap(item => item.attachments || [])
-    .filter(file => file.file_type?.startsWith('image/'))
-    .map(file => file.id)
-    .join(',');
+const imageAttachmentKey = messages
+  .flatMap(item => item.attachments || [])
+  .filter(
+    file =>
+      file.file_type?.startsWith('image/') &&
+      Number(file.is_expired) !== 1
+  )
+  .map(file => file.id)
+  .join(',');
 
   useEffect(() => {
     if (!imageAttachmentKey) { setAttachmentPreviews({}); return; }
     let cancelled = false;
     const createdUrls: string[] = [];
-    const imageFiles = messages.flatMap(item => item.attachments || []).filter(file => file.file_type?.startsWith('image/'));
+    const imageFiles = messages
+  .flatMap(item => item.attachments || [])
+  .filter(
+    file =>
+      file.file_type?.startsWith('image/') &&
+      Number(file.is_expired) !== 1
+  );
     const load = async () => {
       const entries = await Promise.all(imageFiles.map(async file => {
         try {
@@ -348,30 +358,34 @@ const [deletingMessageId, setDeletingMessageId] =
   };
 
   // Handle attachment selection.
-  const handleFileSelection = (
-    event: ChangeEvent<HTMLInputElement>
-  ) => {
-    const files = Array.from(event.target.files || []);
-    const maxSize = 50 * 1024 * 1024;
+ // Handle attachment selection.
+const handleFileSelection = (
+  event: ChangeEvent<HTMLInputElement>
+) => {
+  const files = Array.from(event.target.files || []);
+  const maxSize = 2 * 1024 * 1024;
+  const maxFiles = 5;
 
-    if (selectedFiles.length + files.length > 10) {
-      setError('You can attach a maximum of 10 files.');
-      event.target.value = '';
-      return;
-    }
-
-    const oversizedFile = files.find(file => file.size > maxSize);
-
-    if (oversizedFile) {
-      setError(`${oversizedFile.name} exceeds the 50 MB file limit.`);
-      event.target.value = '';
-      return;
-    }
-
-    setSelectedFiles(previous => [...previous, ...files]);
-    setError('');
+  if (selectedFiles.length + files.length > maxFiles) {
+    setError('You can attach a maximum of 5 files per message.');
     event.target.value = '';
-  };
+    return;
+  }
+
+  const oversizedFile = files.find(file => file.size > maxSize);
+
+  if (oversizedFile) {
+    setError(
+      `"${oversizedFile.name}" exceeds the 2 MB file size limit.`
+    );
+    event.target.value = '';
+    return;
+  }
+
+  setSelectedFiles(previous => [...previous, ...files]);
+  setError('');
+  event.target.value = '';
+};
 
   // Update typing status while composing a message.
   const updateTyping = (value: string) => {
@@ -569,7 +583,8 @@ const deleteMessage = async (item: DirectMessage) => {
       return;
     }
     root.innerHTML = filtered.map(item => `
-      <button type="button" data-chx-conversation-id="${item.id}" class="list-group-item list-group-item-action border-bottom-0 d-flex align-items-center gap-3 px-3 rounded-2 text-start ${selected?.id === item.id ? 'active' : ''}">
+      <button type="button" data-chx-conversation-id="${item.id}" 
+      class="list-group-item list-group-item-action border-bottom-0 d-flex align-items-center gap-3 px-3 rounded-2 text-start ${selected?.id === item.id ? 'active' : ''}">
         <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1">
           ${avatarHtml(item.other_user_avatar)}
           <div class="flex-grow-1 min-w-0">
@@ -641,7 +656,51 @@ const previousScrollTop = previousWrapper?.scrollTop ?? 0;
       const mine = isMine(item.sender_id);
       const day = (!prev || date.toDateString() !== prev.toDateString()) ? `<div class="chathive-chat-date"><span>${escapeHtml(formatDateLabel(item.created_at))}</span></div>` : '';
       const reply = item.reply_to_message_id ? `<div class="rounded border-start border-3 p-2 mb-2 bg-body-tertiary small"><strong>${escapeHtml(item.reply_to_sender_name || 'Reply')}</strong><div class="text-muted text-truncate">${escapeHtml(item.reply_to_body || 'Original message unavailable')}</div></div>` : '';
-      const files = (item.attachments || []).map(file => `${attachmentPreviews[file.id] ? `<a class="d-block mb-2" href="${escapeHtml(attachmentPreviews[file.id])}" target="_blank" rel="noreferrer"><img src="${escapeHtml(attachmentPreviews[file.id])}" alt="${escapeHtml(file.file_name)}" class="img-fluid rounded" style="max-height:240px;object-fit:contain" /></a>` : ''}<div class="d-flex align-items-center gap-3 border rounded p-3 mt-2"><i class="fi fi-rr-file fs-4"></i><div class="min-w-0 flex-grow-1"><div class="small fw-semibold text-truncate">${escapeHtml(file.file_name)}</div><small class="text-muted">${escapeHtml(formatFileSize(file.file_size))}</small></div><button type="button" class="btn btn-icon btn-light" data-chx-download-attachment="${file.id}" title="Download"><i class="fi fi-rr-download"></i></button></div>`).join('');
+      
+      const files = (item.attachments || []).map(file => {
+  if (Number(file.is_expired) === 1) {
+    return `
+      <div class="d-flex align-items-center gap-3 border rounded p-3 mt-2 bg-body-tertiary">
+        <i class="fi fi-rr-file fs-4 text-muted"></i>
+        <div class="min-w-0 flex-grow-1">
+          <div class="small fw-semibold text-truncate">
+            ${escapeHtml(file.file_name)}
+          </div>
+          <small class="text-danger">
+            <i class="fi fi-rr-clock me-1"></i>
+            Attachment expired
+          </small>
+        </div>
+        <span class="badge bg-secondary">Expired</span>
+      </div>
+    `;
+  }
+
+  return `
+    ${attachmentPreviews[file.id] && file.file_type?.startsWith('image/')
+      ? `<a class="d-block mb-2" href="${escapeHtml(attachmentPreviews[file.id])}" target="_blank" rel="noreferrer">
+          <img src="${escapeHtml(attachmentPreviews[file.id])}" alt="${escapeHtml(file.file_name)}" class="img-fluid rounded" style="max-height:240px;object-fit:contain" />
+        </a>`
+      : ''
+    }
+    <div class="d-flex align-items-center gap-3 border rounded p-3 mt-2">
+      <i class="fi fi-rr-file fs-4"></i>
+      <div class="min-w-0 flex-grow-1">
+        <div class="small fw-semibold text-truncate">
+          ${escapeHtml(file.file_name)}
+        </div>
+        <small class="text-muted">
+          ${escapeHtml(formatFileSize(file.file_size))}
+        </small>
+      </div>
+      <button type="button" class="btn btn-icon btn-light"
+        data-chx-download-attachment="${file.id}" title="Download">
+        <i class="fi fi-rr-download"></i>
+      </button>
+    </div>
+  `;
+}).join('');
+
       return `${day}<div class="chathive-chat-wrapper max-wd-600 d-flex align-items-end gap-3 mb-16 ${mine ? 'flex-row-reverse ms-auto chathive-chat-reply' : ''}">
         ${avatarHtml(mine ? null : selected.other_user_avatar)}
         <div class="chathive-chat-items w-100">
@@ -686,7 +745,9 @@ const previousScrollTop = previousWrapper?.scrollTop ?? 0;
         ${selectedFiles.length ? `<div class="d-flex flex-wrap gap-2 mb-2">${selectedFiles.map((file,index) => `<span class="badge bg-body-secondary text-body rounded-pill p-2">${escapeHtml(file.name)} <button type="button" class="btn-close ms-1" aria-label="Remove" data-chx-remove-file="${index}"></button></span>`).join('')}</div>` : ''}
         <input type="file" multiple class="d-none" data-chx-file-input accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,.jpg,.jpeg,.png,.gif,.webp,.mp4,.webm" />
         <div class="input-group"><input class="form-control emoji-input rounded-pill px-4" data-chx-message-input value="${escapeHtml(message)}" placeholder="Type your message here..." maxlength="5000" autocomplete="off" /><button type="button" class="btn btn-icon btn-light" data-chx-unsupported="Emoji picker"><i class="fi fi-rr-smile"></i></button></div>
-        <small class="fs-12 text-muted ms-3">Enter to send · Up to 10 files · Maximum 50 MB per file</small>
+        <small class="fs-12 text-muted ms-3">
+  Enter to send · Up to 5 files · Maximum 2 MB per file
+</small>
       </form>
       <button class="btn btn-icon btn-primary rounded-circle flex-shrink-0" type="button" data-chx-send-button ${(!message.trim() && !selectedFiles.length) || sending ? 'disabled' : ''}>${sending ? '<span class="spinner-border spinner-border-sm"></span>' : '<i class="fi fi-rr-paper-plane"></i>'}</button>`;
   };

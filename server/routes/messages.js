@@ -1,7 +1,7 @@
 ﻿import { Router } from 'express';
 import { query, pool, asyncRoute } from '../db/index.js';
 import { unlink } from "node:fs/promises";
-import { upload, UPLOAD_DIR } from "../middleware/upload.js";
+import { messageUpload, UPLOAD_DIR } from "../middleware/upload.js";
 import { basename, join } from "node:path";
 import { verifyToken } from '../middleware/auth.js';
 
@@ -301,10 +301,24 @@ const messages = await query.all(
 
   for (const message of messages) {
     message.attachments = await query.all(
-      `SELECT id, message_id, file_name, file_size, file_type
-       FROM message_attachments
-       WHERE message_id = ?`,
-      message.id
+      `SELECT
+   id,
+   message_id,
+   file_name,
+   file_size,
+   file_type,
+   uploaded_at,
+   expires_at,
+   file_deleted_at,
+   CASE
+     WHEN expires_at <= CURRENT_TIMESTAMP
+       OR file_deleted_at IS NOT NULL
+     THEN 1
+     ELSE 0
+   END AS is_expired
+ FROM message_attachments
+ WHERE message_id = ?`,
+      message.id,
     );
 
     message.attachments = message.attachments.map(file => ({
@@ -321,7 +335,7 @@ const messages = await query.all(
 // POST text message with multiple attachments
 router.post(
   '/conversations/:id/messages',
-  upload.array('attachments', 10),
+  messageUpload.array('attachments', 5),
   asyncRoute(async (req, res) => {
     const userId = req.user.id;
     const conversationId = Number(req.params.id);
@@ -395,18 +409,20 @@ router.post(
       replyToMessageId,
     );
 
-    for (const file of files) {
-      await query.run(
-        `INSERT INTO message_attachments
-         (message_id, file_name, file_size, file_type, file_url)
-         VALUES (?, ?, ?, ?, ?)`,
-        result.insertId,
-        file.originalname,
-        file.size,
-        file.mimetype,
-        file.filename
-      );
-    }
+   for (const file of files) {
+     await query.run(
+       `INSERT INTO message_attachments
+     (message_id, file_name, file_size, file_type, file_url,
+      uploaded_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP,
+             DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 7 DAY))`,
+       result.insertId,
+       file.originalname,
+       file.size,
+       file.mimetype,
+       file.filename,
+     );
+   }
 
     await query.run(
       `UPDATE conversations
@@ -433,17 +449,35 @@ router.post(
      result.insertId,
    );
 
-    message.attachments = await query.all(
-      `SELECT id, message_id, file_name, file_size, file_type
-       FROM message_attachments
-       WHERE message_id = ?`,
-      result.insertId
-    );
+   
+message.attachments = await query.all(
+  `SELECT
+     id,
+     message_id,
+     file_name,
+     file_size,
+     file_type,
+     uploaded_at,
+     expires_at,
+     file_deleted_at,
+     CASE
+       WHEN expires_at <= CURRENT_TIMESTAMP
+         OR file_deleted_at IS NOT NULL
+       THEN 1
+       ELSE 0
+     END AS is_expired
+   FROM message_attachments
+   WHERE message_id = ?`,
+  result.insertId,
+);
 
-    message.attachments = message.attachments.map(file => ({
-      ...file,
-      download_url: `/api/messages/attachments/${file.id}`
-    }));
+message.attachments = message.attachments.map((file) => ({
+  ...file,
+  download_url: `/api/messages/attachments/${file.id}`,
+}));
+
+
+
 
     res.status(201).json({
       success: true,
@@ -570,26 +604,49 @@ router.delete(
   }),
 );
 // GET attachment - conversation participants only
+
+// GET attachment - conversation participants only
 router.get('/attachments/:id', asyncRoute(async (req, res) => {
   const userId = req.user.id;
   const attachmentId = Number(req.params.id);
 
   if (!Number.isInteger(attachmentId) || attachmentId <= 0) {
-    return res.status(400).json({ error: 'Invalid attachment ID.' });
+    return res.status(400).json({
+      error: 'Invalid attachment ID.'
+    });
   }
 
   const attachment = await query.get(
-    `SELECT a.file_name, a.file_type, a.file_url
+    `SELECT
+       a.file_name,
+       a.file_type,
+       a.file_url,
+       CASE
+         WHEN a.expires_at <= CURRENT_TIMESTAMP
+           OR a.file_deleted_at IS NOT NULL
+         THEN 1
+         ELSE 0
+       END AS is_expired
      FROM message_attachments a
      INNER JOIN messages m ON m.id = a.message_id
      INNER JOIN conversation_participants cp
        ON cp.conversation_id = m.conversation_id
      WHERE a.id = ? AND cp.user_id = ?`,
-    attachmentId, userId
+    attachmentId,
+    userId
   );
 
   if (!attachment) {
-    return res.status(404).json({ error: 'Attachment not found.' });
+    return res.status(404).json({
+      error: 'Attachment not found.'
+    });
+  }
+
+  // Prevent downloading expired attachments.
+  if (Number(attachment.is_expired) === 1) {
+    return res.status(410).json({
+      error: "This attachment has expired and is no longer available.",
+    });
   }
 
   const storedName = basename(attachment.file_url);
@@ -607,9 +664,12 @@ router.get('/attachments/:id', asyncRoute(async (req, res) => {
 
   res.sendFile(filePath, error => {
     if (error && !res.headersSent) {
-      res.status(404).json({ error: 'File not found.' });
+      res.status(404).json({
+        error: 'File not found.'
+      });
     }
   });
 }));
+
 
 export default router;

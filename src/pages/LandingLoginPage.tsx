@@ -1,11 +1,19 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Eye, EyeOff, Sparkles, Check, ArrowRight } from 'lucide-react';
 
 export const LandingLoginPage: React.FC = () => {
  const { login, register, verifyRegistration, resendVerification } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+const getReturnPath = () => {
+  const from = location.state?.from;
+  return from
+    ? `${from.pathname || ''}${from.search || ''}${from.hash || ''}`
+    : '/feed';
+};
 
   const [isRegistering, setIsRegistering] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -49,7 +57,7 @@ const handleSubmit = async (e: React.FormEvent) => {
     }
 
     await login(emailOrId, password);
-    navigate('/feed');
+    navigate(getReturnPath(), { replace: true });
   } catch (err: any) {
     setError(err.message || 'Authentication failed. Please check credentials.');
   } finally {
@@ -71,7 +79,7 @@ const handleVerifyEmail = async (e: React.FormEvent) => {
 
   try {
     await verifyRegistration(pendingEmail, verificationCode);
-    navigate('/feed');
+    navigate(getReturnPath(), { replace: true });
   } catch (err: any) {
     setError(err.message || 'Email verification failed.');
   } finally {

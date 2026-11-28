@@ -82,3 +82,27 @@ code, pre {
   justify-content: space-around;
   z-index: 40;
 }
+
+/* Chathive conversation selection */
+.chx-conversation-selected {
+  background-color: rgba(13, 110, 253, 0.10) !important;
+  border-left: 3px solid #0d6efd !important;
+  color: var(--bs-body-color) !important;
+}
+
+.chx-conversation-selected h6 {
+  color: #0d6efd;
+}
+
+.chx-conversation-normal {
+  background: transparent !important;
+  transition: background-color 0.2s ease;
+}
+
+.chx-conversation-normal:hover {
+  background-color: rgba(128, 128, 128, 0.08) !important;
+}
+
+.chx-conversation-selected:hover {
+  background-color: rgba(13, 110, 253, 0.14) !important;
+}
