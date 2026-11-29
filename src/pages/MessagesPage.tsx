@@ -7,6 +7,7 @@ import {
   DirectConversation,
   DirectMessage,
   MessageStudent,
+  Notification,
 } from '../services/api';
 
 function formatFileSize(size: number | null) {
@@ -26,6 +27,8 @@ export function MessagesPage() {
   const [selected, setSelected] = useState<DirectConversation | null>(null);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [students, setStudents] = useState<MessageStudent[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
   const [otherIsTyping, setOtherIsTyping] = useState(false);
@@ -40,9 +43,122 @@ export function MessagesPage() {
   const toastTimerRef = useRef<number | null>(null);
   const showToast = (value: string) => { setToast(value); if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current); toastTimerRef.current = window.setTimeout(() => setToast(''), 2800); };
   useEffect(() => () => { if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current); }, []);
+  // Load notifications and refresh every 10 seconds.
+useEffect(() => {
+  const loadNotifications = async () => {
+    try {
+      const [items, count] = await Promise.all([
+        api.getNotifications(),
+        api.getUnreadNotificationCount(),
+      ]);
+
+      setNotifications(items);
+      setUnreadNotificationCount(count);
+    } catch (err) {
+      console.error('Could not load notifications:', err);
+    }
+  };
+
+  void loadNotifications();
+
+  const timer = window.setInterval(() => {
+    void loadNotifications();
+  }, 10000);
+
+  return () => window.clearInterval(timer);
+}, []);
   // Load the original Chathive scripts only after its HTML has been mounted.
   // This preserves the template's Bootstrap dropdowns, offcanvas, navigation,
   // theme controls, tooltips and chat-specific behavior inside the React page.
+
+  useEffect(() => {
+  if (!rootRef.current || !templateHtml) return;
+
+  const root = rootRef.current;
+  const list = root.querySelector<HTMLElement>('[data-chx-notification-list]');
+  const badge = root.querySelector<HTMLElement>('[data-chx-unread-badge]');
+  const heading = root.querySelector<HTMLElement>('[data-chx-unread-heading]');
+
+  if (!list) return;
+
+  if (badge) {
+    badge.textContent = String(unreadNotificationCount);
+    badge.style.display = unreadNotificationCount > 0 ? '' : 'none';
+  }
+
+  if (heading) {
+    heading.textContent = String(unreadNotificationCount);
+    heading.style.display = unreadNotificationCount > 0 ? '' : 'none';
+  }
+
+  if (notifications.length === 0) {
+    list.innerHTML = `
+      <li class="list-group-item text-center text-muted py-4">
+        <i class="fi fi-rr-bell fs-3 d-block mb-2"></i>
+        No notifications yet
+      </li>`;
+    return;
+  }
+
+  list.innerHTML = notifications.map(item => {
+    const actor = escapeHtml(item.actor_name || 'Someone');
+    const messageText = escapeHtml(item.message);
+    const avatar = item.actor_avatar
+      ? `<img src="${escapeHtml(item.actor_avatar)}" alt="" class="img-fluid"/>`
+      : `<i class="fi fi-rr-user fs-4"></i>`;
+
+    const date = new Date(item.created_at);
+    const elapsed = Math.max(0, Date.now() - date.getTime());
+    const minutes = Math.floor(elapsed / 60000);
+
+    const timeText = Number.isNaN(date.getTime())
+      ? ''
+      : minutes < 1 ? 'Just now'
+      : minutes < 60 ? `${minutes} mins ago`
+      : minutes < 1440 ? `${Math.floor(minutes / 60)} hours ago`
+      : `${Math.floor(minutes / 1440)} days ago`;
+
+    const unread = Number(item.is_read) === 0;
+
+    return `
+      <li class="chathive-notifications-item list-group-item border-bottom-0 d-flex gap-3 ${unread ? 'bg-light' : ''}">
+        <div class="avatar avatar-md rounded-circle flex-shrink-0">
+          ${avatar}
+        </div>
+
+        <div class="flex-grow-1">
+          <a href="javascript:void(0);"
+             class="fw-normal font-body text-muted text-truncate-2"
+             data-chx-notification-open="${item.id}">
+            <span class="fw-semibold text-dark">${actor}</span>
+            ${messageText}
+          </a>
+
+          <div class="fs-12 fw-medium text-muted mt-2">${timeText}</div>
+
+          <div class="chathive-notifications-action d-flex align-items-center gap-1 mt-2">
+            ${unread ? `
+              <button type="button"
+                class="btn btn-icon btn-icon-xs btn-soft-success rounded-circle"
+                data-chx-notification-read="${item.id}"
+                title="Mark as Read">
+                <i class="fi fi-br-check fs-8"></i>
+              </button>` : ''}
+
+            <button type="button"
+              class="btn btn-icon btn-icon-xs btn-soft-danger rounded-circle"
+              data-chx-notification-delete="${item.id}"
+              title="Remove">
+              <i class="fi fi-rr-cross-small fs-12"></i>
+            </button>
+          </div>
+        </div>
+      </li>`;
+  }).join('');
+}, [templateHtml, notifications, unreadNotificationCount]);
+
+
+
   useEffect(() => {
     if (!templateHtml) return;
     let cancelled = false;
@@ -798,8 +914,97 @@ const previousScrollTop = previousWrapper?.scrollTop ?? 0;
     const root = rootRef.current;
     if (!root || !templateHtml) return;
 
-    const onClick = (event: Event) => {
+    const onClick = async (event: Event) => {
       const target = event.target as HTMLElement;
+      const markAll = target.closest('[data-chx-mark-all]');
+if (markAll) {
+  event.preventDefault();
+
+  try {
+    await api.markAllNotificationsRead();
+    setNotifications(prev =>
+      prev.map(item => ({ ...item, is_read: 1 }))
+    );
+    setUnreadNotificationCount(0);
+  } catch {
+    showToast('Could not mark notifications as read.');
+  }
+  return;
+}
+
+const markRead = target.closest<HTMLElement>('[data-chx-notification-read]');
+if (markRead) {
+  event.preventDefault();
+  event.stopPropagation();
+
+  const id = Number(markRead.dataset.chxNotificationRead);
+  const item = notifications.find(n => n.id === id);
+
+  if (item && Number(item.is_read) === 0) {
+    try {
+      await api.markNotificationRead(id);
+      setNotifications(prev =>
+        prev.map(n => n.id === id ? { ...n, is_read: 1 } : n)
+      );
+      setUnreadNotificationCount(prev => Math.max(0, prev - 1));
+    } catch {
+      showToast('Could not mark notification as read.');
+    }
+  }
+  return;
+}
+
+const deleteNotification = target.closest<HTMLElement>(
+  '[data-chx-notification-delete]'
+);
+if (deleteNotification) {
+  event.preventDefault();
+  event.stopPropagation();
+
+  const id = Number(deleteNotification.dataset.chxNotificationDelete);
+  const item = notifications.find(n => n.id === id);
+
+  try {
+    await api.deleteNotification(id);
+    setNotifications(prev => prev.filter(n => n.id !== id));
+
+    if (item && Number(item.is_read) === 0) {
+      setUnreadNotificationCount(prev => Math.max(0, prev - 1));
+    }
+  } catch {
+    showToast('Could not delete notification.');
+  }
+  return;
+}
+
+const openNotification = target.closest<HTMLElement>(
+  '[data-chx-notification-open]'
+);
+if (openNotification) {
+  event.preventDefault();
+
+  const id = Number(openNotification.dataset.chxNotificationOpen);
+  const item = notifications.find(n => n.id === id);
+
+  if (item) {
+    try {
+      if (Number(item.is_read) === 0) {
+        await api.markNotificationRead(id);
+        setNotifications(prev =>
+          prev.map(n => n.id === id ? { ...n, is_read: 1 } : n)
+        );
+        setUnreadNotificationCount(prev => Math.max(0, prev - 1));
+      }
+
+      if (item.post_id) {
+        window.location.href = `/post/${item.post_id}`;
+      }
+    } catch {
+      showToast('Could not open notification.');
+    }
+  }
+  return;
+}
       const conversation = target.closest<HTMLElement>('[data-chx-conversation-id]');
       if (conversation) {
         const item = conversations.find(value => value.id === Number(conversation.dataset.chxConversationId));

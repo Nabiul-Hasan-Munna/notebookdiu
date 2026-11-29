@@ -15,7 +15,7 @@ import {
   Trash2,
   MoreVertical
 } from 'lucide-react';
-import { Post, Comment } from '../../types';
+import { Post, Comment, Attachment } from '../../types';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
@@ -40,7 +40,7 @@ const [selectedImage, setSelectedImage] = useState<string | null>(null);
 const [showAllImages, setShowAllImages] = useState(false);
 const { user: currentUser } = useAuth();
 
-const isOwner = currentUser?.id === post.author.id;
+const isOwner = Number(currentUser?.id) === Number(post.author.id);
 
 const authorMetaParts = (post.author.meta || '')
   .split(/â€¢|•/)
@@ -180,14 +180,21 @@ const attachments = post.attachments?.length
     ? [post.attachment]
     : [];
 
-const imageAttachments = attachments.filter(
-  attachment => attachment.type?.toLowerCase().startsWith('image/')
-);
+const isImageAttachment = (attachment: Attachment) => {
+  const type = (attachment.type || '').toLowerCase();
+  const name = (attachment.name || '').toLowerCase();
+
+  return (
+    type.startsWith('image/') ||
+    /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(name)
+  );
+};
+
+const imageAttachments = attachments.filter(isImageAttachment);
 
 const documentAttachments = attachments.filter(
-  attachment => !attachment.type?.toLowerCase().startsWith('image/')
+  attachment => !isImageAttachment(attachment)
 );
-
 
 
 //cancel three dot popup
@@ -220,10 +227,10 @@ useEffect(() => {
     const previewAttachments = attachments.filter((attachment) => {
       const type = attachment.type?.toLowerCase() || '';
 
-      return (
-        attachment.id &&
-        (type.startsWith('image/') || type === 'application/pdf')
-      );
+   return (
+  attachment.id &&
+  (isImageAttachment(attachment) || type === 'application/pdf')
+);
     });
 
     const results = await Promise.all(

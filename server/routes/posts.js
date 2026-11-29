@@ -5,7 +5,7 @@ import { canAccessPost } from "../middleware/postAccess.js";
 import { verifyToken, optionalAuth } from '../middleware/auth.js';
 import { upload, UPLOAD_DIR } from '../middleware/upload.js';
 import { unlink } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, extname, join } from "node:path";
 
 const router = Router();
 
@@ -230,20 +230,50 @@ router.get('/attachments/:id/preview', verifyToken, asyncRoute(async (req, res) 
   if (!access || !(await canAccessPost(req.user, access.post_id))) {
     return res.status(403).json({ error: 'Access denied.' });
   }
+const fileExtension = extname(attachment.file_name || "").toLowerCase();
 
-  const isImage = attachment.file_type?.startsWith('image/');
-  const isPDF = attachment.file_type === 'application/pdf';
+const imageExtensions = [
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".gif",
+  ".webp",
+  ".bmp",
+  ".svg",
+];
 
-  if (!isImage && !isPDF) {
-    return res.status(400).json({
-      error: 'This attachment type cannot be previewed.'
-    });
-  }
+const isImage =
+  attachment.file_type?.toLowerCase().startsWith("image/") ||
+  imageExtensions.includes(fileExtension);
+
+const isPDF =
+  attachment.file_type?.toLowerCase() === "application/pdf" ||
+  fileExtension === ".pdf";
+
+if (!isImage && !isPDF) {
+  return res.status(400).json({
+    error: "This attachment type cannot be previewed.",
+  });
+}
 
   const storedFilename = basename(attachment.file_url);
   const filePath = join(UPLOAD_DIR, storedFilename);
 
-  res.type(attachment.file_type);
+  if (isPDF) {
+    res.type("application/pdf");
+  } else {
+    const mimeTypes = {
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".png": "image/png",
+      ".gif": "image/gif",
+      ".webp": "image/webp",
+      ".bmp": "image/bmp",
+      ".svg": "image/svg+xml",
+    };
+
+    res.type(mimeTypes[fileExtension] || attachment.file_type);
+  }
   res.setHeader('Content-Disposition', 'inline');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
@@ -258,19 +288,40 @@ router.get('/attachments/:id/preview', verifyToken, asyncRoute(async (req, res) 
 
 // GET /api/posts/user/saved - Get Bookmarked Resources
 // Keep this route before /:id.
+
+// GET /api/posts/user/saved - Get Bookmarked Resources
+// Keep this route before /:id.
 router.get('/user/saved', verifyToken, asyncRoute(async (req, res) => {
   const sql = `
     SELECT
-      p.id, p.type, p.title, p.tags, p.created_at,
+      p.id, p.type, p.title, p.content, p.tags,
+      p.helpful_count, p.comments_count, p.created_at,
       u.name AS author_name
     FROM saved_posts s
     JOIN posts p ON s.post_id = p.id
     JOIN users u ON p.author_id = u.id
     WHERE s.user_id = ?
+      AND p.status = 'PUBLISHED'
+      AND (
+        p.course_id IS NULL
+        OR ? IN ('ADMIN', 'SUPER_ADMIN')
+        OR EXISTS (
+          SELECT 1
+          FROM course_enrollments ce
+          WHERE ce.course_id = p.course_id
+            AND ce.user_id = ?
+        )
+      )
     ORDER BY s.created_at DESC
   `;
 
-  const rows = await query.all(sql, req.user.id);
+  const rows = await query.all(
+    sql,
+    req.user.id,
+    req.user.role,
+    req.user.id
+  );
+
   const attachmentMap = await getAttachments(rows.map(row => row.id));
 
   const items = rows.map(row => {
@@ -280,8 +331,11 @@ router.get('/user/saved', verifyToken, asyncRoute(async (req, res) => {
     return {
       id: row.id,
       title: row.title,
+      content: row.content,
       author: row.author_name,
       type: row.type,
+      helpfulCount: row.helpful_count,
+      commentsCount: row.comments_count,
       fileType: firstAttachment?.type || 'PDF',
       fileName: firstAttachment?.name || null,
       fileSize: firstAttachment?.size || null,
@@ -293,6 +347,7 @@ router.get('/user/saved', verifyToken, asyncRoute(async (req, res) => {
 
   res.json({ savedItems: items });
 }));
+
 
 // GET /api/posts/:id - Single Post Detail
 router.get('/:id', optionalAuth, asyncRoute(async (req, res) => {
@@ -893,7 +948,7 @@ router.post('/:id/save', verifyToken, asyncRoute(async (req, res) => {
 
   res.json({
     isSaved: true,
-    message: 'Saved to your personal resources! ðŸ”–'
+    message: 'Saved to your personal resources!'
   });
 }));
 

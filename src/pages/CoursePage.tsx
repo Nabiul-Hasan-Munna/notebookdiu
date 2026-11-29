@@ -16,6 +16,7 @@ export const CoursePage: React.FC = () => {
   const [resources, setResources] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'overview' | 'resources' | 'discussions' | 'members'>('overview');
   const [loading, setLoading] = useState(true);
+  const [courseError, setCourseError] = useState('');
   const [enrolled, setEnrolled] = useState(false);
   const [enrollmentLoading, setEnrollmentLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -40,25 +41,32 @@ export const CoursePage: React.FC = () => {
   const [replyingTo, setReplyingTo] = useState<{ postId: number; commentId: number } | null>(null);
   const [commentLoading, setCommentLoading] = useState<number | null>(null);
 
-  const loadCourse = async () => {
-    setLoading(true);
-    try {
-      const data = await api.getCourseByCode(code);
-      setCourse(data.course);
-      setResources(data.resources || []);
+const loadCourse = async () => {
+  setLoading(true);
+  setCourseError('');
+  setCourse(null);
 
-      try {
-        const enrolledCourses = await api.getEnrolledCourses();
-        setEnrolled(enrolledCourses.some(c => c.id === data.course.id));
-      } catch {
-        setEnrolled(false);
-      }
-    } catch (err) {
-      console.error('Failed to load course', err);
-    } finally {
-      setLoading(false);
+  try {
+    const data = await api.getCourseByCode(code);
+
+    setCourse(data.course);
+    setResources(data.resources || []);
+
+    try {
+      const enrolledCourses = await api.getEnrolledCourses();
+      setEnrolled(
+        enrolledCourses.some(c => c.id === data.course.id)
+      );
+    } catch {
+      setEnrolled(false);
     }
-  };
+  } catch (err: any) {
+    console.error('Failed to load course', err);
+    setCourseError(err.message || 'Failed to load course.');
+  } finally {
+    setLoading(false);
+  }
+};
 
   useEffect(() => {
     loadCourse();
@@ -252,17 +260,38 @@ export const CoursePage: React.FC = () => {
         <nav className="flex items-center gap-2 text-xs font-medium text-slate-500">
           <Link to="/feed" className="hover:text-blue-600">Home</Link>
           <ChevronRight className="w-3.5 h-3.5" />
-          <Link to="/explore" className="hover:text-blue-600">Courses</Link>
+          <Link to="/courses" className="hover:text-blue-600">
+  Courses
+</Link>
           <ChevronRight className="w-3.5 h-3.5" />
           <span className="text-slate-900 font-bold">{code}</span>
         </nav>
 
-        {loading || !course ? (
-          <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center shadow-sm flex flex-col items-center gap-2">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
-            <p className="text-xs text-slate-500 font-semibold">Loading course details...</p>
-          </div>
-        ) : (
+        {loading ? (
+  <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center shadow-sm flex flex-col items-center gap-2">
+    <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
+    <p className="text-xs text-slate-500 font-semibold">
+      Loading course details...
+    </p>
+  </div>
+) : courseError || !course ? (
+  <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center shadow-sm">
+    <h2 className="text-lg font-bold text-slate-900">
+      Unable to load course
+    </h2>
+
+    <p className="text-sm text-slate-500 mt-2">
+      {courseError || 'Course not found.'}
+    </p>
+
+    <Link
+      to="/courses"
+      className="inline-block mt-5 px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold"
+    >
+      Back to Courses
+    </Link>
+  </div>
+) : (
           <>
             <div className="bg-white rounded-3xl border border-slate-200 p-6 md:p-8 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
               <div>

@@ -3,7 +3,17 @@ import { useParams, Link } from 'react-router-dom';
 import { Navbar } from '../components/layout/Navbar';
 import { Post, Comment } from '../types';
 import { api } from '../services/api';
-import { ArrowLeft, ThumbsUp, MessageSquare, Bookmark, Share2, Download, Send, Loader2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  ThumbsUp,
+  MessageSquare,
+  Bookmark,
+  Share2,
+  Download,
+  Send,
+  Loader2,
+  X
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const PostDetailPage: React.FC = () => {
@@ -21,7 +31,10 @@ const [replyText, setReplyText] = useState('');
 const [submittingReply, setSubmittingReply] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+const [downloadingId, setDownloadingId] = useState<number | null>(null);
+
+const [imageUrls, setImageUrls] = useState<Record<number, string>>({});
+const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
   const countAllComments = (items: Comment[]): number => {
   return items.reduce(
@@ -38,6 +51,76 @@ const attachments = post?.attachments?.length
   : post?.attachment
     ? [post.attachment]
     : [];
+
+
+    const imageAttachments = attachments.filter((attachment) => {
+  return (
+    attachment.type?.toLowerCase().startsWith('image/') ||
+    /\.(jpg|jpeg|png|gif|webp|bmp|avif)$/i.test(attachment.name)
+  );
+});
+
+
+useEffect(() => {
+  let cancelled = false;
+  const createdUrls: string[] = [];
+
+  const loadImages = async () => {
+    const results = await Promise.all(
+      imageAttachments.map(async (attachment) => {
+        if (!attachment.id) return null;
+
+        try {
+          const url = await api.previewAttachment({
+            id: attachment.id
+          });
+
+          createdUrls.push(url);
+
+          return {
+            id: attachment.id,
+            url
+          };
+        } catch (error) {
+          console.error(
+            'Failed to load image preview:',
+            attachment.name,
+            error
+          );
+          return null;
+        }
+      })
+    );
+
+    if (cancelled) {
+      createdUrls.forEach(URL.revokeObjectURL);
+      return;
+    }
+
+    const urls: Record<number, string> = {};
+
+    results.forEach((result) => {
+      if (result) {
+        urls[result.id] = result.url;
+      }
+    });
+
+    setImageUrls(urls);
+  };
+
+  if (imageAttachments.length > 0) {
+    loadImages();
+  }
+
+  return () => {
+    cancelled = true;
+    createdUrls.forEach(URL.revokeObjectURL);
+  };
+}, [post?.attachments, post?.attachment]);
+
+const documentAttachments = attachments.filter(
+  (attachment) => !imageAttachments.includes(attachment)
+);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -119,7 +202,6 @@ const attachments = post?.attachments?.length
       const newComment = await api.addComment(post.id, commentText.trim());
       setComments([...comments, newComment]);
       setCommentText('');
-      setPost({ ...post, commentsCount: post.commentsCount + 1 });
       showToast('Comment posted successfully! 💬');
     } catch (err: any) {
       showToast(err.message || 'Failed to post comment');
@@ -248,16 +330,85 @@ const attachments = post?.attachments?.length
               )}
             </div>
 
-            {/* Visual Media & Attachment Cards */}
-            {/* Dynamic Multiple Attachment Cards */}
-{attachments.length > 0 && (
+            
+{/* Image Gallery */}
+{imageAttachments.length > 0 && (
   <div className="space-y-3">
     <h3 className="text-sm font-bold text-slate-900">
-      Attached Files ({attachments.length})
+      Photos ({imageAttachments.length})
+    </h3>
+
+    <div className={`grid gap-2 ${
+      imageAttachments.length === 1
+        ? 'grid-cols-1'
+        : 'grid-cols-2'
+    }`}>
+      {imageAttachments.map((attachment, index) => {
+        const imageUrl = attachment.id
+          ? imageUrls[attachment.id]
+          : undefined;
+
+        return (
+          <div
+            key={attachment.id || index}
+            className={`relative overflow-hidden rounded-2xl bg-slate-100 border border-slate-200 ${
+              imageAttachments.length === 1
+                ? 'aspect-video'
+                : 'aspect-square'
+            }`}
+          >
+            {imageUrl ? (
+              <button
+                type="button"
+                onClick={() => setSelectedImage(imageUrl)}
+                className="w-full h-full block"
+              >
+                <img
+                  src={imageUrl}
+                  alt={attachment.name}
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                />
+              </button>
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">
+                Loading image preview...
+              </div>
+            )}
+
+            <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex items-end justify-between gap-2">
+              <p className="text-white text-xs font-semibold truncate">
+                {attachment.name}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => handleDownload(attachment)}
+                disabled={
+                  downloadingId === attachment.id ||
+                  !attachment.id
+                }
+                className="shrink-0 p-2 rounded-lg bg-white/20 hover:bg-white/40 text-white disabled:opacity-50"
+                title="Download image"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  </div>
+)}
+
+{/* Document Attachments */}
+{documentAttachments.length > 0 && (
+  <div className="space-y-3">
+    <h3 className="text-sm font-bold text-slate-900">
+      Attached Files ({documentAttachments.length})
     </h3>
 
     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-      {attachments.map((attachment, index) => {
+      {documentAttachments.map((attachment, index) => {
         const isPdf = attachment.type?.toUpperCase().includes('PDF');
 
         return (
@@ -282,8 +433,9 @@ const attachments = post?.attachments?.length
                 <p className="text-sm font-bold text-slate-800 truncate">
                   {attachment.name}
                 </p>
+
                 <p className="text-xs text-slate-500 mt-1">
-                  {attachment.size} · File {index + 1}
+                  {attachment.size}
                 </p>
               </div>
             </div>
@@ -309,6 +461,7 @@ const attachments = post?.attachments?.length
     </div>
   </div>
 )}
+
 
             {/* Engagement Metric Bar */}
             <div className="flex items-center justify-between py-4 border-y border-slate-100 text-xs font-semibold text-slate-600">
@@ -355,7 +508,7 @@ const attachments = post?.attachments?.length
 
   <div className="flex items-center justify-between">
     <h3 className="font-bold text-base text-slate-900">
-      Comments ({comments.length})
+      Comments ({totalComments})
     </h3>
 
     <span className="text-xs text-slate-500">
@@ -512,6 +665,27 @@ const attachments = post?.attachments?.length
 </div>
           </article>
         )}
+        {selectedImage && (
+  <div
+    className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center p-4"
+    onClick={() => setSelectedImage(null)}
+  >
+    <button
+      type="button"
+      onClick={() => setSelectedImage(null)}
+      className="absolute top-5 right-5 p-3 rounded-full bg-white/10 hover:bg-white/20 text-white"
+    >
+      <X className="w-6 h-6" />
+    </button>
+
+    <img
+      src={selectedImage}
+      alt="Full size preview"
+      onClick={(e) => e.stopPropagation()}
+      className="max-w-full max-h-[90vh] object-contain rounded-lg"
+    />
+  </div>
+)}
       </main>
     </div>
   );

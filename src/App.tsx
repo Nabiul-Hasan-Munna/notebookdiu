@@ -18,6 +18,7 @@ import { AdminCoursesPage } from './pages/admin/AdminCoursesPage';
 import { PostDetailPage } from './pages/PostDetailPage';
 import { SearchExplorePage } from './pages/SearchExplorePage';
 import { CoursePage } from './pages/CoursePage';
+import { CoursesPage } from './pages/CoursesPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
 import { SavedResourcesPage } from './pages/SavedResourcesPage';
 import { MessagesPage } from './pages/MessagesPage';
@@ -78,15 +79,15 @@ export const App: React.FC = () => {
         case '1': navigate('/login'); break;
         case '2': navigate('/feed'); break;
         case '3': navigate('/compose'); break;
-        case '4': navigate('/post/1'); break;
+      
         case '5': navigate('/explore'); break;
         case '6': navigate('/courses/SE-322'); break;
         case '7': navigate('/profile/me'); break;
         case '8': navigate('/saved'); break;
         case '9': navigate('/ask'); break;
         case '0': navigate('/discussions'); break;
-        case '-': navigate('/admin'); break;
-        case '=': navigate('/mobile'); break;
+     
+       
       }
     };
 
@@ -107,6 +108,7 @@ export const App: React.FC = () => {
         <Route path="/post/:id" element={<PostDetailPage />} />
         <Route path="/messages" element={<MessagesPage />} />
         <Route path="/explore" element={<SearchExplorePage />} />
+        <Route path="/courses" element={<CoursesPage />} />
         <Route path="/courses/:code" element={<CoursePage />} />
         <Route path="/profile/:id" element={<StudentProfilePage />} />
         <Route path="/saved" element={<SavedResourcesPage />} />

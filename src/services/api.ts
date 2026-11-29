@@ -493,12 +493,15 @@ async deletePost(postId: number): Promise<{ message: string; postId: number }> {
   },
 
   // Comments
-  async getComments(postId: number | string): Promise<Comment[]> {
-    const res = await fetch(`${API_BASE}/comments/post/${postId}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Failed to fetch comments');
-    return data.comments || [];
-  },
+async getComments(postId: number | string): Promise<Comment[]> {
+  const res = await fetch(`${API_BASE}/comments/post/${postId}`, {
+    headers: getAuthHeaders()
+  });
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to fetch comments');
+  return data.comments || [];
+},
 
   async addComment(postId: number | string, content: string, parentCommentId?: number): Promise<Comment> {
     const res = await fetch(`${API_BASE}/comments/post/${postId}`, {
@@ -513,11 +516,18 @@ async deletePost(postId: number): Promise<{ message: string; postId: number }> {
 
   // Courses
   async getCourses(): Promise<Course[]> {
-    const res = await fetch(`${API_BASE}/courses`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Failed to fetch courses');
-    return data.courses || [];
-  },
+  const res = await fetch(`${API_BASE}/courses`, {
+    headers: getAuthHeaders(),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data.error || 'Failed to fetch courses');
+  }
+
+  return data.courses || [];
+},
 
 async getCourseByCode(code: string): Promise<{ course: Course; resources: any[] }> {
   const res = await fetch(`${API_BASE}/courses/${code}`, {
@@ -577,12 +587,14 @@ async getCourseMembers(code: string): Promise<any[]> {
     return data;
   },
   // User Profile
-  async getUserProfile(identifier: string | number): Promise<{ user: User; posts: any[] }> {
-    const res = await fetch(`${API_BASE}/users/${identifier}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Failed to fetch user profile');
-    return data;
-  },
+ async getUserProfile(identifier: string | number): Promise<{ user: User; posts: any[]; answers: any[] }> {
+  const res = await fetch(`${API_BASE}/users/${identifier}`, {
+    headers: getAuthHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to fetch user profile');
+  return data;
+},
 
   // Admin Module
   async getAdminStats(): Promise<{ kpis: AdminKPIs; chartData: any[] }> {

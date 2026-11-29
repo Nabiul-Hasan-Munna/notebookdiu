@@ -88,14 +88,11 @@ router.get(
 
     const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(req.user.role);
 
-    if (!isAdmin && !(await isEnrolled(req.user.id, course.id))) {
-      return res.status(403).json({
-        error: "You must be enrolled in this course.",
-      });
-    }
+    const enrolled = isAdmin ? true : await isEnrolled(req.user.id, course.id);
 
-    const resources = await query.all(
-      `SELECT
+   const resources = enrolled
+     ? await query.all(
+         `SELECT
         p.id, p.title, p.content, p.type, p.tags,
         p.created_at, u.name AS author_name
        FROM posts p
@@ -105,8 +102,9 @@ router.get(
        AND p.type = 'Resource'
        ORDER BY p.created_at DESC
        LIMIT 50`,
-      course.id,
-    );
+         course.id,
+       )
+     : [];
 
     const resourceIds = resources.map((r) => r.id);
     let attachments = [];
