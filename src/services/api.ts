@@ -198,6 +198,27 @@ if (!isImage && !isPDF) {
 
   
   // Auth
+
+  async googleLogin(
+  credential: string,
+  studentId?: string
+): Promise<any> {
+  const res = await fetch(`${API_BASE}/auth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential, studentId })
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data.error || 'Google authentication failed');
+  }
+
+  return data;
+},
+
+
   async login(
     emailOrStudentId: string,
     password: string

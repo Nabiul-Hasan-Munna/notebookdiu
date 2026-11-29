@@ -1,12 +1,14 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { createHash, randomInt } from "crypto";
 import { query, asyncRoute } from "../db/index.js";
 import { JWT_SECRET, verifyToken } from "../middleware/auth.js";
 import { sendVerificationEmail } from "../services/email.js";
+import { OAuth2Client } from "google-auth-library";
+import { createHash, randomInt, randomBytes } from "crypto";
 
 const router = Router();
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const hashCode = (code) =>
   createHash("sha256").update(String(code)).digest("hex");
@@ -22,6 +24,162 @@ const createToken = (user) =>
     JWT_SECRET,
     { expiresIn: "7d" },
   );
+
+
+
+// POST /api/auth/google
+router.post(
+  "/google",
+  asyncRoute(async (req, res) => {
+    const { credential, studentId } = req.body;
+
+    if (!credential) {
+      return res.status(400).json({
+        error: "Google credential is required.",
+      });
+    }
+
+    if (!process.env.GOOGLE_CLIENT_ID) {
+      console.error("[GOOGLE AUTH] GOOGLE_CLIENT_ID is missing.");
+      return res.status(500).json({
+        error: "Google authentication is not configured.",
+      });
+    }
+
+    // Verify Google ID token
+    let payload;
+
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: process.env.GOOGLE_CLIENT_ID,
+      });
+
+      payload = ticket.getPayload();
+    } catch {
+      return res.status(401).json({
+        error: "Invalid Google authentication. Please try again.",
+      });
+    }
+
+    const email = payload?.email?.trim().toLowerCase();
+
+    if (
+      !email ||
+      payload.email_verified !== true ||
+      !email.endsWith("@diu.edu.bd")
+    ) {
+      return res.status(403).json({
+        error: "Please use a verified official DIU Google account.",
+      });
+    }
+
+    // Check whether the Google email already has an account
+    const existingUser = await query.get(
+      "SELECT * FROM users WHERE email = ?",
+      email,
+    );
+
+    if (existingUser) {
+      if (existingUser.status !== "ACTIVE") {
+        return res.status(403).json({
+          error:
+            existingUser.status === "SUSPENDED"
+              ? "Your account is suspended. Contact the DIU administrator."
+              : "Your account is banned. Contact the DIU administrator.",
+        });
+      }
+
+      const token = createToken(existingUser);
+      const { password_hash, ...sanitizedUser } = existingUser;
+
+      return res.json({
+        message: "Google login successful.",
+        token,
+        user: sanitizedUser,
+      });
+    }
+
+    // First-time Google registration
+    if (!studentId?.trim()) {
+      return res.json({
+        requiresStudentId: true,
+        profile: {
+          name: payload.name || "",
+          email,
+          avatarUrl: payload.picture || null,
+        },
+      });
+    }
+
+    const cleanStudentId = studentId.trim();
+
+    if (cleanStudentId.length > 100) {
+      return res.status(400).json({
+        error: "Student ID must not exceed 100 characters.",
+      });
+    }
+
+    const existingStudent = await query.get(
+      "SELECT id FROM users WHERE student_id = ?",
+      cleanStudentId,
+    );
+
+    if (existingStudent) {
+      return res.status(409).json({
+        error: "This Student ID is already registered.",
+      });
+    }
+
+    // Generate an unknown random password for Google-only accounts
+    const randomPassword = randomBytes(32).toString("hex");
+    const passwordHash = bcrypt.hashSync(randomPassword, 10);
+
+    try {
+      await query.run(
+        `
+        INSERT INTO users
+          (name, email, student_id, password_hash, role,
+           department, batch, avatar_url, knowledge_points)
+        VALUES (?, ?, ?, ?, 'STUDENT',
+                'Software Engineering', '43', ?, 10)
+        `,
+        payload.name || email.split("@")[0],
+        email,
+        cleanStudentId,
+        passwordHash,
+        payload.picture || null,
+      );
+    } catch (error) {
+      if (error.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({
+          error: "This email or Student ID is already registered.",
+        });
+      }
+
+      throw error;
+    }
+
+    const newUser = await query.get(
+      `
+      SELECT id, name, email, student_id, role, department,
+             batch, avatar_url, knowledge_points, status
+      FROM users
+      WHERE email = ?
+      `,
+      email,
+    );
+
+    const token = createToken(newUser);
+
+    return res.status(201).json({
+      message: "Google registration successful.",
+      token,
+      user: newUser,
+    });
+  }),
+);
+
 
 // POST /api/auth/login
 router.post(

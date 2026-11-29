@@ -3,6 +3,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '../types';
 import { api } from '../services/api';
 
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
@@ -23,6 +24,10 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isModerator: boolean;
+  googleLogin: (
+  credential: string,
+  studentId?: string
+) => Promise<any>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -56,6 +61,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     refreshUser();
   }, [token]);
+
+
+  const googleLogin = async (
+  credential: string,
+  studentId?: string
+) => {
+  const data = await api.googleLogin(credential, studentId);
+
+  // New Google user must provide a Student ID first
+  if (data.requiresStudentId) {
+    return data;
+  }
+
+  localStorage.setItem('universe_token', data.token);
+  setToken(data.token);
+  setUser(data.user);
+
+  return data;
+};
+
 
   const login = async (emailOrStudentId: string, pass: string) => {
     const data = await api.login(emailOrStudentId, pass);
@@ -108,19 +133,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   return (
     <AuthContext.Provider
       value={{
-        user,
-        token,
-        isLoading,
-        login,
-        register,
-        verifyRegistration,
-        resendVerification,
-        logout,
-        refreshUser,
-        isAuthenticated,
-        isAdmin,
-        isModerator
-      }}
+  user,
+  token,
+  isLoading,
+  login,
+  googleLogin,
+  register,
+  verifyRegistration,
+  resendVerification,
+  logout,
+  refreshUser,
+  isAuthenticated,
+  isAdmin,
+  isModerator
+}}
     >
       {children}
     </AuthContext.Provider>
