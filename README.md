@@ -1,146 +1,204 @@
-# UniverseDIU — Academic Resource Sharing & Community Platform
+# University Knowledge Platform (UniverseDIU)
 
-A full-stack, university-exclusive web application built for **Daffodil International University (DIU)** students, faculty, and administrators. Built with React 19, TypeScript, Vite, Tailwind CSS, Express.js REST API, and persistent SQLite database.
+A university-focused knowledge-sharing platform where students and faculty can publish academic content, share learning resources, discuss course topics, and communicate with other members of the university community.
 
----
+> **Project status:** Active development. This README documents the features and architecture implemented or discussed up to **29 November 2026**. Some modules are still being refined.
 
-## 🌟 What Was Built (All 12 Screens & Full-Stack System)
+## Features
 
-### 1. User & Student Views
-- **Screen 1: Landing & Login Page** (`/login`)
-  - Cosmic night campus backdrop with illuminated Daffodil International University Ashulia campus.
-  - Planet Orbit brand logo & *"Your Knowledge Our Universe"* typography.
-  - Student login form with `@diu.edu.bd` validation, password visibility toggle, and registration flow.
-- **Screen 2: Home Feed** (`/feed`)
-  - Dark navy top navigation bar with live search (`⌘K`) and notifications.
-  - Left navigation sidebar + active courses list (`SE-322`, `SE-213`, `CSE-311`, `MAT-111`).
-  - Contribution quick-composer (*Knowledge, Resource, Question, Project*).
-  - Main resource cards with helpful upvoting, bookmarking, and PDF download attachments.
-- **Screen 3: Post Composer** (`/compose`)
-  - 6 contribution type selector pills (*Knowledge, Resource, Question, Project, Link, Media*).
-  - Rich text formatting toolbar (Bold, Italic, Code, Bullet/Numbered lists, Link).
-  - Department and Course dropdown selectors.
-  - Interactive tag chip builder (`#React`, `#Express`, `#MySQL`, `#CRUD`).
-- **Screen 4: Post Detail View** (`/post/:id`)
-  - Author meta (Sara Tasnim, Batch 43).
-  - Dark visual tech banner card (*React + Express + MySQL CRUD Tutorial*).
-  - PDF attachment download widget (`React_CRUD_Tutorial.pdf 2.4 MB`).
-  - Live threaded comments and real-time reply submission.
-- **Screen 5: Search & Explore** (`/explore`)
-  - Instant keyword filtering across titles, contents, and tags.
-  - Media type filter pills (*All, PDF, Video, Link, Question, Notes*).
-  - Filtered results list with semantic type badges.
-- **Screen 6: Course Page** (`/courses/:code`)
-  - Breadcrumb navigation (`Courses > SE-322`).
-  - Terminal code badge `< / >` and course overview.
-  - Tabs: *Overview, Resources, Discussions, Members*.
-  - Course instructor profile (*Dr. Sheikh Mohammad, Associate Professor*).
-- **Screen 7: Student Profile** (`/profile/:id`)
-  - DIU campus cover banner and student avatar (*Nabiul Hasan Munna, SWE Batch 43*).
-  - Knowledge Points badge (⭐ *1,245 points*).
-  - Stat counters: *38 Posts | 27 Resources | 64 Answers | 154 Helpful*.
-  - Activity tabs: *Posts, Resources, Saved, Answers*.
-- **Screen 8: Saved Resources** (`/saved`)
-  - Bookmarked notes and tutorials manager.
-  - Filter pills (*All, PDF, Video, Link, Notes*).
-  - Direct download/open buttons and remove bookmark action.
-- **Screen 9: Ask a Question** (`/ask`)
-  - Q&A form (*"How does JWT authentication actually work in Express?"*).
-  - Monospace code details textarea, department & course tags.
-- **Screen 10: Discussions & Comments** (`/discussions`)
-  - Threaded comment hierarchy with author-tagged replies (*Rafiul Islam - Author*).
-  - Nested peer responses and reply input bar.
-- **Screen 12: Dual Responsive Mobile Viewports** (`/mobile`)
-  - Side-by-side iPhone 15 frame simulator rendering the mobile feed experience and student profile with sticky top bars and custom 5-tab bottom navigation bars.
+### Community feed and posts
+- Publish posts using content types such as Knowledge, Resource, Question, Project, Link, Media, and Discussion.
+- Add tags and file attachments to posts.
+- View post details, helpful reactions, saved posts, and comments.
+- Public posts are available without course enrollment; course-linked posts are access-controlled.
 
-### 2. Dedicated Administrative Suite (`/admin`)
-- **Screen 11: Admin Dashboard** (`/admin`)
-  - 5 real-time KPI metrics: *Total Students (8,421+)*, *Total Resources (14,392+)*, *Total Discussions (28,421+)*, *Total Courses (184+)*, *Reported Content (32)*.
-  - **Chart.js** resource upload statistics monthly bar graph.
-  - Quick moderation queue review list.
-- **User Management** (`/admin/users`)
-  - Student & faculty directory with real-time search and role filtering.
-  - Role management: promote/demote between `STUDENT`, `MODERATOR`, `ADMIN`, `SUPER_ADMIN`.
-  - Account suspension and activation toggle.
-- **Content Moderation** (`/admin/moderation`)
-  - Flagged reports review queue (*Spam, Inappropriate content, Fake resource, Harassment*).
-  - Actions: *Dismiss Flag*, *Keep Post & Resolve*, or *Delete Reported Post*.
-- **Security Audit Logs** (`/admin/audit`)
-  - Immutable server-recorded audit trail of administrative role changes, account suspensions, and content moderation.
+### Comments and discussions
+- Add comments to posts and reply to existing comments.
+- Display nested replies in the post details view.
+- Post details include an attachment area that separates image files from other documents and supports image previews when the authenticated preview endpoint is available.
+- Comment totals are calculated from the loaded comment/reply tree in the post details interface.
 
----
+### Courses
+- Browse course information and course-specific content.
+- Students can enroll in and unenroll from courses.
+- Course resources and discussions are associated with a course.
+- Course creation, editing, and deletion are restricted to Admin and Super Admin roles.
+- Multiple-instructor support is not part of the current implementation scope.
 
-## 🚀 How to Run the Project
+### User profiles
+- Student profile pages show profile information and user posts.
+- Profile content is loaded from the backend API.
 
-### Prerequisites
-- Node.js (v18+ or v22+)
-- NPM
+### Saved resources
+- Save posts and access saved content from the saved resources area.
 
-### 1. Install Dependencies
+### Notifications
+- Notifications are served through the API and the frontend periodically checks for updates.
+
+### Messaging
+- A direct messaging module supports conversations and message attachments.
+- Message attachment policy: up to **5 files per message**, with a maximum of **2 MB per file**.
+- Message attachments are intended to expire automatically after **7 days**.
+
+### Roles and access control
+The application uses role-based access control with these roles:
+- `STUDENT`
+- `MODERATOR`
+- `ADMIN`
+- `SUPER_ADMIN`
+
+Administrative course-management endpoints are limited to `ADMIN` and `SUPER_ADMIN`. Course-linked content is restricted to enrolled users and authorized administrators.
+
+## Technology stack
+
+### Frontend
+- React
+- TypeScript
+- Vite
+- React Router
+- Bootstrap-based UI approach
+- Tailwind utility classes are also present in parts of the interface
+- Lucide React icons
+
+### Backend
+- Node.js
+- Express
+- MySQL 8
+- `mysql2/promise`
+- Token-based authentication
+
+## Project structure
+
+```text
+universe-diu-mysql-conversion/
+├── src/
+│   ├── components/       # Shared UI and layout components
+│   ├── context/          # Authentication and application context
+│   ├── pages/            # Feed, course, profile, post details, and other pages
+│   ├── services/         # Frontend API client
+│   └── types/            # TypeScript types
+├── server/
+│   ├── db/               # MySQL connection and database helpers
+│   ├── middleware/       # Authentication, authorization, and post access
+│   ├── routes/           # Express API routes
+│   └── uploads/          # Runtime uploads (not committed to Git)
+├── .env.example          # Example environment configuration, if present
+├── package.json
+└── vite.config.ts
+```
+
+## Main API areas
+
+The Express application mounts API route groups for:
+
+| Route | Purpose |
+|---|---|
+| `/api/auth` | Authentication |
+| `/api/posts` | Posts, post actions, and attachments |
+| `/api/comments` | Comments and replies |
+| `/api/courses` | Courses, enrollment, resources, discussions, and members |
+| `/api/users` | User and profile data |
+| `/api/admin` | Administrative operations |
+| `/api/notifications` | Notifications |
+| `/api/messages` | Direct messaging |
+
+The frontend development server proxies `/api` requests to the backend running on port `5000`.
+
+## Requirements
+
+Install the following before running the project:
+
+- Node.js (a current LTS release is recommended)
+- npm
+- MySQL 8
+- Git
+
+## Local setup
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Nabiul-Hasan-Munna/notebookdiu.git
+cd notebookdiu
+```
+
+### 2. Install dependencies
+
 ```bash
 npm install
 ```
 
-### 2. Seed the Database
-```bash
-npm run seed
+### 3. Configure environment variables
+
+Create a `.env` file in the project root. Do not commit this file.
+
+Example configuration:
+
+```env
+PORT=5000
+DB_HOST=127.0.0.1
+DB_USER=root
+DB_PASSWORD=
+DB_NAME=universediu
 ```
-*Seeds DIU departments, courses (`SE-322`, `SE-213`, `CSE-311`, `MAT-111`), default student accounts (`student@diu.edu.bd`), and admin accounts (`admin@diu.edu.bd`).*
 
-### 3. Run Automated Tests
+Use the credentials and database name configured on your own machine. If the repository contains an `.env.example`, use it as the starting point.
+
+### 4. Create the database
+
+Create a MySQL database named `universediu` (or use the name configured in `.env`).
+
+Import the project's database schema or backup SQL file if one is provided separately. Database credentials, production data, and local database dumps should not be committed to the repository.
+
+### 5. Start the development server
+
 ```bash
-npm test
+npm run dev
 ```
-*Runs the 11 integration test assertions covering authentication, feed retrieval, comment replies, like toggling, and role-based access control (RBAC).*
 
-### 4. Start the Application
-- **Unified Full-Stack Production Mode**:
-  ```bash
-  npm start
-  ```
-  *Serves both the Express REST API and the React frontend on `http://localhost:5000`.*
+The frontend is served by Vite. The backend API is configured to run on port `5000` using the project's environment-aware start script.
 
-- **Development Mode**:
-  - Terminal 1 (API Server): `npm run dev:server` (Port `5000`)
-  - Terminal 2 (Vite Frontend): `npm run dev` (Port `3000`)
+If the project uses separate frontend and backend scripts in the current `package.json`, run the corresponding scripts in separate terminals.
 
----
+### 6. Build and type-check
 
-## 🔐 Demo Credentials
+```bash
+npx tsc --noEmit
+npm run build
+```
 
-| Role | Email / Student ID | Password | Access Level |
-|---|---|---|---|
-| **Student** | `student@diu.edu.bd` or `201-15-14231` | `password123` | Full student feed, Q&A, bookmarks, profile |
-| **Faculty Admin** | `admin@diu.edu.bd` or `FAC-SWE-01` | `admin123` | Student access + `/admin` Dashboard, Users & Moderation |
-| **Super Admin** | `superadmin@diu.edu.bd` | `super123` | Unrestricted access + Role management |
+## Authentication and access notes
 
----
+- The frontend stores the authentication token under the local-storage key `universe_token`.
+- Authenticated API requests use a Bearer token.
+- Suspended or banned accounts are rejected by authentication middleware.
+- Users must be enrolled in a course to access its restricted content, unless they have an authorized administrative role.
 
-## ⌨️ Quick-Switch Keyboard Shortcuts
+## Git and local data
 
-While using the application, you can press these keys at any time to jump directly to any screen:
-- `1` → 1. Landing / Login Page (`/login`)
-- `2` → 2. Home Feed (`/feed`)
-- `3` → 3. Post Composer (`/compose`)
-- `4` → 4. Post Detail View (`/post/1`)
-- `5` → 5. Search / Explore (`/explore`)
-- `6` → 6. Course Page (`/courses/SE-322`)
-- `7` → 7. Student Profile (`/profile/me`)
-- `8` → 8. Saved Resources (`/saved`)
-- `9` → 9. Ask a Question (`/ask`)
-- `0` → 10. Discussions (`/discussions`)
-- `-` → 11. Admin Dashboard (`/admin`)
-- `=` → 12. Mobile Views (`/mobile`)
+The repository should exclude machine-specific and runtime data, including:
 
-## MySQL 8 setup (SQLite migration)
+- `.env` and other secrets
+- `node_modules/`
+- `dist/`
+- `server/uploads/`
+- Local logs and database files
 
-The backend now uses MySQL 8 through an asynchronous `mysql2` connection pool. It no longer initializes or seeds SQLite when the server starts.
+Keep database backups in a separate, secure location. Do not upload secrets, private user uploads, or production database contents to GitHub.
 
-1. Create a MySQL database named `universediu` (or choose another name and use it in `.env`).
-2. Copy `.env.example` to `.env` and enter your local MySQL credentials and a private JWT secret.
-3. Keep `server/db/database.sqlite` unchanged as the migration source and backup.
-4. Run `npm run migrate:mysql` once. This creates the MySQL tables and copies the existing SQLite rows in dependency order while preserving explicit IDs. It stops if the target already contains users.
-5. Run `npm run dev:server` and verify `http://127.0.0.1:5000/api/health` reports `database: mysql`.
-6. In another terminal, run `npm run dev` for the React frontend.
+## Current development notes
 
-Do not run the old SQLite seed script. `npm run seed` is intentionally disabled to prevent replacing real data with demo records.
+- Course enrollment and unenrollment have been implemented and tested.
+- Course management is reserved for Admin and Super Admin.
+- Course-linked posts and comments use access checks.
+- Notifications and direct messaging have dedicated API route groups.
+- Post details and attachment presentation are being refined, including image-gallery rendering and consistent comment/reply totals.
+- University Groups (department, batch/semester, study, and private communities) are a planned future module and are not documented as completed functionality.
+
+## Repository
+
+[GitHub: Nabiul-Hasan-Munna/notebookdiu](https://github.com/Nabiul-Hasan-Munna/notebookdiu)
+
+## License
+
+No license has been specified yet. Unless a license is added to this repository, all rights remain with the copyright holder.
