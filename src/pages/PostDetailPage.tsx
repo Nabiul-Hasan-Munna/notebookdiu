@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Navbar } from '../components/layout/Navbar';
 import { Post, Comment } from '../types';
@@ -202,7 +202,7 @@ const documentAttachments = attachments.filter(
       const newComment = await api.addComment(post.id, commentText.trim());
       setComments([...comments, newComment]);
       setCommentText('');
-      showToast('Comment posted successfully! 💬');
+      showToast('Comment posted successfully! ðŸ’¬');
     } catch (err: any) {
       showToast(err.message || 'Failed to post comment');
     } finally {
@@ -294,7 +294,7 @@ const documentAttachments = attachments.filter(
                 />
                 <div>
                   <h3 className="font-bold text-base text-slate-900">{post.author.name}</h3>
-                  <p className="text-xs text-slate-500">{post.author.meta} • 3h ago</p>
+                  <p className="text-xs text-slate-500">{post.author.meta}</p>
                 </div>
               </div>
 
@@ -493,7 +493,7 @@ const documentAttachments = attachments.filter(
               <button
                 onClick={() => {
                   navigator.clipboard.writeText(window.location.href);
-                  showToast('Link copied! 📋');
+                  showToast('Link copied! ðŸ“‹');
                 }}
                 className="flex items-center gap-2 hover:text-blue-600 transition-colors"
               >
@@ -512,7 +512,7 @@ const documentAttachments = attachments.filter(
     </h3>
 
     <span className="text-xs text-slate-500">
-      {totalReplies} {totalReplies === 1 ? 'reply' : 'replies'} · {totalComments} total
+      {totalReplies} {totalReplies === 1 ? 'reply' : 'replies'} Â· {totalComments} total
     </span>
   </div>
 
@@ -690,3 +690,5 @@ const documentAttachments = attachments.filter(
     </div>
   );
 };
+
+

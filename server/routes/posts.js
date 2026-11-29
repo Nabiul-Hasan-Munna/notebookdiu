@@ -87,7 +87,7 @@ function formatPost(row, attachments = []) {
     author: {
       id: row.author_id,
       name: row.author_name,
-      meta: `${row.author_department} â€¢ Batch ${row.author_batch}`,
+      meta: `${row.author_department} • Batch ${row.author_batch}`,
       avatar: row.author_avatar
     },
     course: row.course_code
@@ -953,5 +953,6 @@ router.post('/:id/save', verifyToken, asyncRoute(async (req, res) => {
 }));
 
 export default router;
+
 
 
