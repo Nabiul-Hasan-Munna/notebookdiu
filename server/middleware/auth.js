@@ -8,7 +8,33 @@ export async function verifyToken(req, res, next) {
   if (!authHeader?.startsWith('Bearer ')) return res.status(401).json({ error: 'Authentication required. Missing or invalid Bearer token.' });
   try {
     const decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
-    const user = await query.get('SELECT id, name, email, student_id, role, department, batch, avatar_url, knowledge_points, status FROM users WHERE id = ?', decoded.id);
+    const user = await query.get(
+      `SELECT
+    id,
+    name,
+    email,
+    student_id,
+    role,
+    department,
+    batch,
+    avatar_url,
+    cover_url,
+    bio,
+    phone,
+    location,
+    website,
+    linkedin_url,
+    github_url,
+    profile_visibility,
+    show_email,
+    show_student_id,
+    knowledge_points,
+    status,
+    created_at
+   FROM users
+   WHERE id = ?`,
+      decoded.id,
+    );
     if (!user) return res.status(401).json({ error: 'User no longer exists.' });
     if (['SUSPENDED','BANNED'].includes(user.status)) return res.status(403).json({ error: 'Your account has been suspended. Please contact the administrator.' });
     req.user = user; next();
@@ -18,7 +44,9 @@ export async function verifyToken(req, res, next) {
 export async function optionalAuth(req, res, next) {
   const authHeader = req.headers.authorization;
   if (authHeader?.startsWith('Bearer ')) {
-    try { const decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET); const user = await query.get('SELECT id, name, email, role, status FROM users WHERE id = ?', decoded.id); if (user?.status === 'ACTIVE') req.user = user; } catch (err) { if (!['JsonWebTokenError','TokenExpiredError'].includes(err.name)) return next(err); }
+    try { const decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET); 
+      const user = await query.get('SELECT id, name, email, role, status FROM users WHERE id = ?', decoded.id); 
+      if (user?.status === 'ACTIVE') req.user = user; } catch (err) { if (!['JsonWebTokenError','TokenExpiredError'].includes(err.name)) return next(err); }
   }
   next();
 }

@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { query, asyncRoute } from "../db/index.js";
 import { JWT_SECRET, verifyToken } from "../middleware/auth.js";
 import { sendVerificationEmail } from "../services/email.js";
+import { sendPasswordResetEmail } from "../services/email.js";
 import { OAuth2Client } from "google-auth-library";
 import { createHash, randomInt, randomBytes } from "crypto";
 
@@ -479,6 +480,280 @@ router.post(
     return res.json({ message: "A new verification code has been sent." });
   }),
 );
+
+// POST /api/auth/forgot-password
+router.post(
+  "/forgot-password",
+  asyncRoute(async (req, res) => {
+    const email = req.body.email?.trim().toLowerCase();
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        error: "Please provide a valid email address.",
+      });
+    }
+
+    const genericResponse = {
+      message: "If an account exists, a password reset code has been sent.",
+    };
+
+    const user = await query.get(
+      "SELECT id, name, email FROM users WHERE email = ?",
+      email,
+    );
+
+    // Do not reveal whether an account exists.
+    if (!user) {
+      return res.json(genericResponse);
+    }
+
+    const code = String(randomInt(100000, 1000000));
+
+    await query.run(
+      `
+      INSERT INTO password_resets
+        (user_id, code_hash, expires_at, attempts)
+      VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE), 0)
+      ON DUPLICATE KEY UPDATE
+        code_hash = VALUES(code_hash),
+        expires_at = DATE_ADD(NOW(), INTERVAL 10 MINUTE),
+        attempts = 0,
+        created_at = CURRENT_TIMESTAMP
+      `,
+      user.id,
+      hashCode(code),
+    );
+
+    try {
+      await sendPasswordResetEmail(user.email, code, user.name);
+    } catch (error) {
+      await query.run(
+        "DELETE FROM password_resets WHERE user_id = ?",
+        user.id,
+      );
+
+      console.error("Password reset email failed:", error.message);
+
+      return res.status(502).json({
+        error: "Could not send the reset email. Please try again.",
+      });
+    }
+
+    return res.json(genericResponse);
+  }),
+);
+
+
+// POST /api/auth/verify-reset-code
+router.post(
+  "/verify-reset-code",
+  asyncRoute(async (req, res) => {
+    const email = req.body.email?.trim().toLowerCase();
+    const code = String(req.body.code || "").trim();
+
+    if (!email || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({
+        error: "Please provide your email and six-digit code.",
+      });
+    }
+
+    const user = await query.get(
+      "SELECT id FROM users WHERE email = ?",
+      email,
+    );
+
+    if (!user) {
+      return res.status(400).json({
+        error: "Invalid or expired verification code.",
+      });
+    }
+
+    const reset = await query.get(
+      "SELECT * FROM password_resets WHERE user_id = ?",
+      user.id,
+    );
+
+    if (!reset || new Date(reset.expires_at).getTime() <= Date.now()) {
+      await query.run(
+        "DELETE FROM password_resets WHERE user_id = ?",
+        user.id,
+      );
+
+      return res.status(400).json({
+        error: "Verification code expired. Please request a new one.",
+      });
+    }
+
+    if (reset.attempts >= 5) {
+      return res.status(429).json({
+        error: "Too many incorrect attempts. Request a new code.",
+      });
+    }
+
+    if (hashCode(code) !== reset.code_hash) {
+      await query.run(
+        "UPDATE password_resets SET attempts = attempts + 1 WHERE user_id = ?",
+        user.id,
+      );
+
+      return res.status(400).json({
+        error: "Incorrect verification code.",
+      });
+    }
+
+    return res.json({
+      message: "Verification successful. You can now reset your password.",
+    });
+  }),
+);
+
+
+// POST /api/auth/reset-password
+router.post(
+  "/reset-password",
+  asyncRoute(async (req, res) => {
+    const email = req.body.email?.trim().toLowerCase();
+    const code = String(req.body.code || "").trim();
+    const password = req.body.password;
+
+    if (!email || !/^\d{6}$/.test(code) || !password) {
+      return res.status(400).json({
+        error: "Email, verification code and new password are required.",
+      });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({
+        error: "Password must be at least 8 characters long.",
+      });
+    }
+
+    if (password.length > 128) {
+      return res.status(400).json({
+        error: "Password must not exceed 128 characters.",
+      });
+    }
+
+    const user = await query.get(
+      "SELECT id FROM users WHERE email = ?",
+      email,
+    );
+
+    if (!user) {
+      return res.status(400).json({
+        error: "Invalid or expired verification code.",
+      });
+    }
+
+    const reset = await query.get(
+      "SELECT * FROM password_resets WHERE user_id = ?",
+      user.id,
+    );
+
+    if (!reset || new Date(reset.expires_at).getTime() <= Date.now()) {
+      await query.run(
+        "DELETE FROM password_resets WHERE user_id = ?",
+        user.id,
+      );
+
+      return res.status(400).json({
+        error: "Verification code expired. Request a new one.",
+      });
+    }
+
+    if (reset.attempts >= 5 || hashCode(code) !== reset.code_hash) {
+      return res.status(400).json({
+        error: "Invalid verification code.",
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    await query.run(
+      "UPDATE users SET password_hash = ? WHERE id = ?",
+      passwordHash,
+      user.id,
+    );
+
+    await query.run(
+      "DELETE FROM password_resets WHERE user_id = ?",
+      user.id,
+    );
+
+    return res.json({
+      message: "Password reset successful. You can now log in.",
+    });
+  }),
+);
+
+
+// POST /api/auth/change-password
+router.post(
+  "/change-password",
+  verifyToken,
+  asyncRoute(async (req, res) => {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        error: "Current password and new password are required.",
+      });
+    }
+
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({
+        error: "New password must be between 8 and 128 characters.",
+      });
+    }
+
+    const user = await query.get(
+      "SELECT password_hash FROM users WHERE id = ?",
+      req.user.id,
+    );
+
+    if (!user || !user.password_hash) {
+      return res.status(400).json({
+        error: "Password account not found.",
+      });
+    }
+
+    const isCurrentPasswordValid = await bcrypt.compare(
+      currentPassword,
+      user.password_hash,
+    );
+
+    if (!isCurrentPasswordValid) {
+      return res.status(400).json({
+        error: "Your current password is incorrect.",
+      });
+    }
+
+    const isSamePassword = await bcrypt.compare(
+      newPassword,
+      user.password_hash,
+    );
+
+    if (isSamePassword) {
+      return res.status(400).json({
+        error: "New password must be different from your current password.",
+      });
+    }
+
+    const newPasswordHash = await bcrypt.hash(newPassword, 10);
+
+    await query.run(
+      "UPDATE users SET password_hash = ? WHERE id = ?",
+      newPasswordHash,
+      req.user.id,
+    );
+
+    return res.json({
+      message: "Password updated successfully.",
+    });
+  }),
+);
+
+
 
 // GET /api/auth/me
 router.get('/me', verifyToken, asyncRoute(async (req, res) => {

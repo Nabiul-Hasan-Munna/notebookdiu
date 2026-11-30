@@ -9,6 +9,15 @@ export interface UserStats {
 
 export interface User {
   id: number;
+    bio?: string;
+  phone?: string;
+  location?: string;
+  website?: string;
+  linkedin_url?: string;
+  github_url?: string;
+  profile_visibility?: 'PUBLIC' | 'PRIVATE';
+  show_email?: boolean;
+  show_student_id?: boolean;
   name: string;
   email: string;
   studentId: string;

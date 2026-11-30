@@ -12,12 +12,15 @@ import { useAuth } from './context/AuthContext';
 
 import { NotificationsPage } from './pages/NotificationsPage';
 import { LandingLoginPage } from './pages/LandingLoginPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomeFeedPage } from './pages/HomeFeedPage';
 import { PostComposerPage } from './pages/PostComposerPage';
 import { AdminCoursesPage } from './pages/admin/AdminCoursesPage';
 import { PostDetailPage } from './pages/PostDetailPage';
 import { SearchExplorePage } from './pages/SearchExplorePage';
 import { CoursePage } from './pages/CoursePage';
+import GeneralSettingsPage from './pages/GeneralSettingsPage';
+import SecuritySettingsPage from './pages/SecuritySettingsPage';
 import { CoursesPage } from './pages/CoursesPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
 import { SavedResourcesPage } from './pages/SavedResourcesPage';
@@ -97,8 +100,9 @@ export const App: React.FC = () => {
 
   return (
     <Routes>
-      {/* Public authentication page */}
-      <Route path="/login" element={<LandingLoginPage />} />
+      {/* Public authentication pages */}
+<Route path="/login" element={<LandingLoginPage />} />
+<Route path="/forgot" element={<ForgotPasswordPage />} />
 
       {/* All platform pages require a valid session */}
       <Route element={<ProtectedRoute />}>
@@ -108,6 +112,8 @@ export const App: React.FC = () => {
         <Route path="/post/:id" element={<PostDetailPage />} />
         <Route path="/messages" element={<MessagesPage />} />
         <Route path="/explore" element={<SearchExplorePage />} />
+        <Route path="/settings/general" element={<GeneralSettingsPage />} />
+        <Route path="/settings/security" element={<SecuritySettingsPage />} />
         <Route path="/courses" element={<CoursesPage />} />
         <Route path="/courses/:code" element={<CoursePage />} />
         <Route path="/profile/:id" element={<StudentProfilePage />} />

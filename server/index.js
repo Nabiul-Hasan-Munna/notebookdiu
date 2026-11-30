@@ -25,6 +25,14 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use('/assets', express.static(join(__dirname, '../assets')));
+
+// Public profile images (avatars and cover photos)
+app.use(
+  '/uploads/profiles',
+  express.static(join(__dirname, 'uploads/profiles'))
+);
+
+
 app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'UniverseDIU API', database: 'mysql', timestamp: new Date().toISOString() }));
 app.use('/api/auth', authRoutes);
 // All non-authentication API endpoints require a valid session.

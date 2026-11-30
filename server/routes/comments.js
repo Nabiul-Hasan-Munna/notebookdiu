@@ -45,7 +45,7 @@ router.get(
         author: {
           id: r.author_id,
           name: r.author_name,
-          meta: `${r.author_department} â€¢ Batch ${r.author_batch}`,
+          meta: `${r.author_department} • Batch ${r.author_batch}`,
           avatar: r.author_avatar,
           role: r.author_role,
           isAuthor: Boolean(r.is_post_author),
@@ -191,7 +191,7 @@ router.post(
         author: {
           id: newComment.author_id,
           name: newComment.author_name,
-          meta: `${newComment.author_department} â€¢ Batch ${newComment.author_batch}`,
+          meta: `${newComment.author_department} • Batch ${newComment.author_batch}`,
           avatar: newComment.author_avatar,
         },
         replies: [],
@@ -201,5 +201,6 @@ router.post(
 );
 
 export default router;
+
 
 

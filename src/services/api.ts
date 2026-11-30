@@ -218,6 +218,71 @@ if (!isImage && !isPDF) {
   return data;
 },
 
+  // Forgot Password
+
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    const res = await fetch(`${API_BASE}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not send reset code');
+    return data;
+  },
+
+  async verifyResetCode(
+    email: string,
+    code: string
+  ): Promise<{ message: string }> {
+    const res = await fetch(`${API_BASE}/auth/verify-reset-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Invalid verification code');
+    return data;
+  },
+
+  async resetPassword(
+    email: string,
+    code: string,
+    password: string
+  ): Promise<{ message: string }> {
+    const res = await fetch(`${API_BASE}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code, password })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Password reset failed');
+    return data;
+  },
+
+
+async changePassword(payload: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<any> {
+  const res = await fetch(`${API_BASE}/auth/change-password`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data.error || 'Failed to update password');
+  }
+
+  return data;
+},
+
 
   async login(
     emailOrStudentId: string,
@@ -616,6 +681,69 @@ async getCourseMembers(code: string): Promise<any[]> {
   if (!res.ok) throw new Error(data.error || 'Failed to fetch user profile');
   return data;
 },
+
+
+  // Update current user's profile
+  async updateProfile(payload: {
+    name?: string;
+    bio?: string;
+    phone?: string;
+    location?: string;
+    website?: string;
+    linkedin_url?: string;
+    github_url?: string;
+    profile_visibility?: 'PUBLIC' | 'PRIVATE';
+    show_email?: boolean;
+    show_student_id?: boolean;
+  }): Promise<any> {
+    const res = await fetch(`${API_BASE}/users/me/profile`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to update profile');
+    }
+
+    return data;
+  },
+
+  // Upload avatar and cover images
+  async uploadProfileImages(files: {
+    avatar?: File;
+    cover?: File;
+  }): Promise<any> {
+    const formData = new FormData();
+
+    if (files.avatar) {
+      formData.append('avatar', files.avatar);
+    }
+
+    if (files.cover) {
+      formData.append('cover', files.cover);
+    }
+
+    const token = localStorage.getItem('universe_token');
+
+    const res = await fetch(`${API_BASE}/users/me/images`, {
+      method: 'POST',
+      headers: token
+        ? { Authorization: `Bearer ${token}` }
+        : {},
+      body: formData,
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to upload profile images');
+    }
+
+    return data;
+  },
 
   // Admin Module
   async getAdminStats(): Promise<{ kpis: AdminKPIs; chartData: any[] }> {

@@ -4,7 +4,7 @@ import { api, Notification } from '../../services/api';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search, Bell, MessageSquare, Shield, LogOut, User,
-  MessageCircle, CornerDownRight, ThumbsUp,
+  MessageCircle, CornerDownRight, ThumbsUp,Settings,
   CheckCheck as UserIcon, Bookmark
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -338,6 +338,14 @@ export const Navbar: React.FC = () => {
                     <UserIcon className="w-4 h-4 text-slate-400" />
                     <span>My Profile</span>
                   </Link>
+
+                  <Link
+  to="/settings/general"
+  className="flex items-center gap-2.5 px-4 py-2 hover:bg-slate-50 hover:text-blue-600"
+>
+  <Settings className="w-4 h-4 text-slate-400" />
+  <span>Settings</span>
+</Link>
 
                   <Link to="/saved" className="flex items-center gap-2.5 px-4 py-2 hover:bg-slate-50 hover:text-blue-600">
                     <Bookmark className="w-4 h-4 text-slate-400" />

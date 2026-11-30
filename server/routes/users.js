@@ -1,7 +1,7 @@
-
 import { Router } from "express";
 import { query, asyncRoute } from "../db/index.js";
 import { verifyToken } from "../middleware/auth.js";
+import { profileUpload } from "../middleware/profileUpload.js";
 
 const router = Router();
 
@@ -18,6 +18,46 @@ const visiblePostCondition = `
     )
   )
 `;
+
+const editableFields = {
+  name: { max: 255 },
+  bio: { max: 500 },
+  phone: { max: 30 },
+  location: { max: 255 },
+  website: { max: 500, url: true },
+  linkedin_url: { max: 500, url: true },
+  github_url: { max: 500, url: true },
+};
+
+function normalizeBoolean(value) {
+  if (value === true || value === 1 || value === "1" || value === "true") {
+    return 1;
+  }
+
+  if (value === false || value === 0 || value === "0" || value === "false") {
+    return 0;
+  }
+
+  return null;
+}
+
+function validateOptionalUrl(value, fieldName) {
+  if (!value) return null;
+
+  try {
+    const parsed = new URL(value);
+
+    if (!["http:", "https:"].includes(parsed.protocol)) {
+      throw new Error();
+    }
+
+    return value;
+  } catch {
+    const error = new Error(`${fieldName} must be a valid HTTP or HTTPS URL.`);
+    error.status = 400;
+    throw error;
+  }
+}
 
 async function getAttachments(postIds) {
   if (!postIds.length) return new Map();
@@ -51,7 +91,153 @@ async function getAttachments(postIds) {
   return attachmentMap;
 }
 
+// --------------------------------------------------
+// UPDATE CURRENT USER PROFILE
+// PUT /api/users/me/profile
+// --------------------------------------------------
 
+router.put(
+  "/me/profile",
+  verifyToken,
+  asyncRoute(async (req, res) => {
+    const updates = [];
+    const values = [];
+
+    for (const [field, config] of Object.entries(editableFields)) {
+      if (req.body[field] === undefined) continue;
+
+      let value = String(req.body[field] ?? "").trim();
+
+      if (value.length > config.max) {
+        return res.status(400).json({
+          error: `${field} cannot exceed ${config.max} characters.`,
+        });
+      }
+
+      if (config.url) {
+        value = validateOptionalUrl(value, field);
+      }
+
+      updates.push(`${field} = ?`);
+      values.push(value || null);
+    }
+
+    if (req.body.profile_visibility !== undefined) {
+      const visibility = String(req.body.profile_visibility).toUpperCase();
+
+      if (!["PUBLIC", "PRIVATE"].includes(visibility)) {
+        return res.status(400).json({
+          error: "Profile visibility must be PUBLIC or PRIVATE.",
+        });
+      }
+
+      updates.push("profile_visibility = ?");
+      values.push(visibility);
+    }
+
+    for (const field of ["show_email", "show_student_id"]) {
+      if (req.body[field] === undefined) continue;
+
+      const value = normalizeBoolean(req.body[field]);
+
+      if (value === null) {
+        return res.status(400).json({
+          error: `${field} must be true or false.`,
+        });
+      }
+
+      updates.push(`${field} = ?`);
+      values.push(value);
+    }
+
+    if (!updates.length) {
+      return res.status(400).json({
+        error: "No valid profile fields were provided.",
+      });
+    }
+
+    values.push(req.user.id);
+
+    await query.run(
+      `UPDATE users SET ${updates.join(", ")} WHERE id = ?`,
+      ...values,
+    );
+
+    const updatedUser = await query.get(
+      `SELECT id, name, email, student_id, role, department, batch,
+              avatar_url, cover_url, bio, phone, location,
+              website, linkedin_url, github_url,
+              profile_visibility, show_email, show_student_id,
+              knowledge_points, created_at
+       FROM users
+       WHERE id = ?`,
+      req.user.id,
+    );
+
+    res.json({
+      message: "Profile updated successfully.",
+      user: updatedUser,
+    });
+  }),
+);
+
+// --------------------------------------------------
+// UPLOAD AVATAR AND COVER PHOTO
+// POST /api/users/me/images
+// --------------------------------------------------
+
+router.post(
+  "/me/images",
+  verifyToken,
+  profileUpload,
+  asyncRoute(async (req, res) => {
+    const updates = [];
+    const values = [];
+
+    const avatar = req.files?.avatar?.[0];
+    const cover = req.files?.cover?.[0];
+
+    if (!avatar && !cover) {
+      return res.status(400).json({
+        error: "Please select an avatar or cover image.",
+      });
+    }
+
+    if (avatar) {
+      updates.push("avatar_url = ?");
+      values.push(`/uploads/profiles/avatars/${avatar.filename}`);
+    }
+
+    if (cover) {
+      updates.push("cover_url = ?");
+      values.push(`/uploads/profiles/covers/${cover.filename}`);
+    }
+
+    values.push(req.user.id);
+
+    await query.run(
+      `UPDATE users SET ${updates.join(", ")} WHERE id = ?`,
+      ...values,
+    );
+
+    const updatedUser = await query.get(
+      `SELECT id, avatar_url, cover_url
+       FROM users
+       WHERE id = ?`,
+      req.user.id,
+    );
+
+    res.json({
+      message: "Profile images uploaded successfully.",
+      user: updatedUser,
+    });
+  }),
+);
+
+// --------------------------------------------------
+// VIEW USER PROFILE
+// GET /api/users/:identifier
+// --------------------------------------------------
 
 router.get(
   "/:identifier",
@@ -62,7 +248,10 @@ router.get(
 
     const user = await query.get(
       `SELECT id, name, email, student_id, role, department, batch,
-              avatar_url, knowledge_points, created_at
+              avatar_url, cover_url, bio, phone, location,
+              website, linkedin_url, github_url,
+              profile_visibility, show_email, show_student_id,
+              knowledge_points, created_at
        FROM users
        WHERE id = ? OR student_id = ? OR email = ?`,
       param,
@@ -74,6 +263,32 @@ router.get(
       return res.status(404).json({
         error: "Student profile not found.",
       });
+    }
+
+    const isOwner = Number(viewer.id) === Number(user.id);
+    const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(viewer.role);
+
+    // Private profiles are only visible to their owner and administrators.
+    if (user.profile_visibility === "PRIVATE" && !isOwner && !isAdmin) {
+      return res.status(403).json({
+        error: "This profile is private.",
+      });
+    }
+
+    // Remove sensitive fields according to profile visibility settings.
+    const visibleUser = { ...user };
+
+    if (!isOwner && !isAdmin) {
+      if (!Number(user.show_email)) {
+        delete visibleUser.email;
+      }
+
+      if (!Number(user.show_student_id)) {
+        delete visibleUser.student_id;
+      }
+
+      // Phone number is only visible to the owner and administrators.
+      delete visibleUser.phone;
     }
 
     const visibilityParams = [viewer.role, viewer.id];
@@ -119,27 +334,27 @@ router.get(
 
     const userPosts = await query.all(
       `SELECT
-     p.id,
-     p.type,
-     p.title,
-     p.content,
-     p.tags,
-     p.helpful_count,
-     p.comments_count,
-     p.created_at,
-     p.author_id,
-     p.author_id AS authorId,
-     p.author_id AS author_id,
-     u.name AS author_name,
-     u.avatar_url AS author_avatar,
-     u.department AS author_department,
-     u.batch AS author_batch
-   FROM posts p
-   JOIN users u ON u.id = p.author_id
-   WHERE p.author_id = ?
-     AND ${visiblePostCondition}
-   ORDER BY p.created_at DESC
-   LIMIT 50`,
+         p.id,
+         p.type,
+         p.title,
+         p.content,
+         p.tags,
+         p.helpful_count,
+         p.comments_count,
+         p.created_at,
+         p.author_id,
+         p.author_id AS authorId,
+         p.author_id AS author_id,
+         u.name AS author_name,
+         u.avatar_url AS author_avatar,
+         u.department AS author_department,
+         u.batch AS author_batch
+       FROM posts p
+       JOIN users u ON u.id = p.author_id
+       WHERE p.author_id = ?
+         AND ${visiblePostCondition}
+       ORDER BY p.created_at DESC
+       LIMIT 50`,
       user.id,
       ...visibilityParams,
     );
@@ -164,12 +379,12 @@ router.get(
 
     res.json({
       user: {
-        ...user,
+        ...visibleUser,
         stats: {
-          posts: Number(postsCount.count || 0),
-          resources: Number(resourcesCount.count || 0),
-          answers: Number(answersCount.count || 0),
-          helpful: Number(helpfulCount.total || 0),
+          posts: Number(postsCount?.count || 0),
+          resources: Number(resourcesCount?.count || 0),
+          answers: Number(answersCount?.count || 0),
+          helpful: Number(helpfulCount?.total || 0),
         },
       },
 
@@ -184,8 +399,6 @@ router.get(
           createdAt: p.created_at,
           hasLiked: false,
           isSaved: false,
-
-          // Original post attachments
           attachments,
           attachment: attachments[0] || null,
 
