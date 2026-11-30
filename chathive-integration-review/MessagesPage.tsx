@@ -572,7 +572,7 @@ const deleteMessage = async (item: DirectMessage) => {
           ${avatarHtml(selected.other_user_avatar)}
           <div class="d-none d-sm-block min-w-0">
             <div class="mb-1 fw-semibold fs-14 text-truncate">${escapeHtml(selected.other_user_name)}</div>
-            <div class="typing ${otherIsTyping ? 'text-success fst-italic' : 'text-muted'}"><span class="fs-12 fw-medium">${otherIsTyping ? 'Typing' : escapeHtml(selected.other_student_id || 'UniverseDIU student')}</span>${otherIsTyping ? '<span class="wave ms-2"><span class="dot wd-3 ht-3 bg-success"></span><span class="dot wd-3 ht-3 bg-success"></span><span class="dot wd-3 ht-3 bg-success"></span></span>' : ''}</div>
+            <div class="typing ${otherIsTyping ? 'text-success fst-italic' : 'text-muted'}"><span class="fs-12 fw-medium">${otherIsTyping ? 'Typing' : escapeHtml(selected.other_student_id || 'DIUNOTEBOOK student')}</span>${otherIsTyping ? '<span class="wave ms-2"><span class="dot wd-3 ht-3 bg-success"></span><span class="dot wd-3 ht-3 bg-success"></span><span class="dot wd-3 ht-3 bg-success"></span></span>' : ''}</div>
           </div>
         </a>
       </div>
@@ -756,7 +756,7 @@ const deleteMessage = async (item: DirectMessage) => {
       const unsupported = target.closest<HTMLElement>('[data-chx-unsupported]');
       if (unsupported) {
         event.preventDefault();
-        showToast(`${unsupported.dataset.chxUnsupported || 'This feature'} is not available in UniverseDIU messaging yet.`);
+        showToast(`${unsupported.dataset.chxUnsupported || 'This feature'} is not available in DIUNOTEBOOK messaging yet.`);
       }
       if (target.closest('[data-chx-new-message]')) {
         setShowNewMessage(true); setSearch('');

@@ -319,7 +319,7 @@ function publishPost(title, content, department, course, type, tags) {
   };
 
   state.posts.unshift(newPost);
-  showToast('🎉 Your post has been published to UniverseDIU!');
+  showToast("🎉 Your post has been published to DIUNOTEBOOK!");
   switchView(2); // Redirect to Home Feed
 }
 

@@ -132,7 +132,7 @@ const handleResendCode = async () => {
             </div>
           </div>
           <div>
-            <span className="text-xl font-extrabold tracking-tight text-white">Universe<span className="text-cyan-400">DIU</span></span>
+            <span className="text-xl font-extrabold tracking-tight text-white">DIUNOTE<span className="text-cyan-400">BOOK</span></span>
             <p className="text-[10px] text-cyan-300 font-semibold tracking-widest uppercase">Learn • Share • Grow</p>
           </div>
         </div>
@@ -210,10 +210,10 @@ const handleResendCode = async () => {
   ? 'Complete email verification to activate your account.'
   : isRegistering
     ? 'Register using your university email (@diu.edu.bd)'
-    : 'Login to your NoteBookDIU account'}
+    : 'Login to your DIUNOTEBOOK account'}
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                {isRegistering ? 'Register using your university email (@diu.edu.bd)' : 'Login to your UniverseDIU account'}
+                {isRegistering ? 'Register using your university email (@diu.edu.bd)' : 'Login to your DIUNOTEBOOK account'}
               </p>
             </div>
 

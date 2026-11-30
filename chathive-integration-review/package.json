@@ -1,7 +1,7 @@
 {
   "name": "universe-diu",
   "version": "1.0.0",
-  "description": "UniverseDIU - Academic Resource Sharing & Community Platform for Daffodil International University",
+  "description": "DIUNOTEBOOK - Academic Resource Sharing & Community Platform for Daffodil International University",
   "main": "server/index.js",
   "type": "module",
   "scripts": {
