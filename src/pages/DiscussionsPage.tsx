@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Navbar } from '../components/layout/Navbar';
 import { api } from '../services/api';
@@ -59,7 +59,7 @@ export const DiscussionsPage: React.FC = () => {
       }
       setReplyText('');
       setActiveReplyToId(null);
-      showToast('Reply added to discussion! 💬');
+      showToast('Reply added to discussion! ðŸ’¬');
     } catch (err: any) {
       showToast(err.message || 'Failed to submit comment');
     }
@@ -158,7 +158,7 @@ export const DiscussionsPage: React.FC = () => {
                     {comment.replies && comment.replies.map((reply) => (
                       <div key={reply.id} className="flex items-start gap-3 pt-1 pl-4 border-l-2 border-slate-200">
                         <img
-                          src={reply.author.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80'}
+                          src={reply.author.avatar || '/default-avatar.svg'}
                           alt={reply.author.name}
                           className="w-8 h-8 rounded-full object-cover shrink-0"
                         />
@@ -189,7 +189,7 @@ export const DiscussionsPage: React.FC = () => {
           {/* Root Reply Box */}
           <form onSubmit={(e) => handleSubmitReply(e)} className="pt-4 border-t border-slate-100 flex items-center gap-3">
             <img
-              src={user?.avatar_url || 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=120&auto=format&fit=crop&q=80'}
+              src={user?.avatar_url || '/default-avatar.svg'}
               alt="You"
               className="w-9 h-9 rounded-full object-cover"
             />
@@ -213,3 +213,4 @@ export const DiscussionsPage: React.FC = () => {
     </div>
   );
 };
+

@@ -1,4 +1,4 @@
-
+﻿
 import React, { useEffect, useState } from 'react';
 import { Camera, UserRound, Save, CheckCircle2, AlertCircle, ShieldCheck } from 'lucide-react';
 import { api } from '../services/api';
@@ -22,6 +22,8 @@ const GeneralSettingsPage: React.FC = () => {
 
   const [avatar, setAvatar] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState('');
+  const [cover, setCover] = useState<File | null>(null);
+const [coverPreview, setCoverPreview] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -71,6 +73,19 @@ const GeneralSettingsPage: React.FC = () => {
     return () => URL.revokeObjectURL(preview);
   }, [avatar]);
 
+
+  useEffect(() => {
+  if (!cover) {
+    setCoverPreview('');
+    return;
+  }
+
+  const preview = URL.createObjectURL(cover);
+  setCoverPreview(preview);
+
+  return () => URL.revokeObjectURL(preview);
+}, [cover]);
+
   const updateField = (field: string, value: string | boolean) => {
     setForm((previous) => ({ ...previous, [field]: value }));
   };
@@ -89,6 +104,20 @@ const GeneralSettingsPage: React.FC = () => {
     setAvatar(file);
   };
 
+  const handleCoverChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const file = event.target.files?.[0];
+
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    setError('Please select a valid cover image.');
+    return;
+  }
+
+  setError('');
+  setCover(file);
+};
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setLoading(true);
@@ -98,13 +127,14 @@ const GeneralSettingsPage: React.FC = () => {
     try {
       await api.updateProfile(form);
 
-      if (avatar) {
-        await api.uploadProfileImages({ avatar });
-      }
+      if (avatar || cover) {
+  await api.uploadProfileImages({ avatar: avatar || undefined, cover: cover || undefined });
+}
 
       await refreshUser();
 
       setAvatar(null);
+      setCover(null);
       setMessage('Your general settings have been updated successfully.');
     } catch (err: any) {
       setError(err.message || 'Failed to update your settings.');
@@ -212,7 +242,7 @@ const GeneralSettingsPage: React.FC = () => {
                     }
                   >
                     <option value="PUBLIC">Public — visible to other members</option>
-                    <option value="PRIVATE">Private — only you and administrators</option>
+<option value="PRIVATE">Private — only you and administrators</option>
                   </select>
                 </div>
 
@@ -315,6 +345,53 @@ const GeneralSettingsPage: React.FC = () => {
               </div>
             </div>
           </div>
+          {/* Cover photo */}
+          <div className="col-12 col-xl-4">
+            <div className="card border-0 shadow-sm">
+              <div className="card-body p-4">
+                <h5 className="fw-bold mb-3">Cover Photo</h5>
+
+                <div
+                  className="rounded overflow-hidden border bg-light mb-3"
+                  style={{ width: '100%', height: 150 }}
+                >
+                  {(coverPreview || user?.cover_url) ? (
+                    <img
+                      src={coverPreview || user?.cover_url}
+                      alt="Cover"
+                      className="w-100 h-100 object-fit-cover"
+                    />
+                  ) : (
+                    <div className="w-100 h-100 d-flex align-items-center justify-content-center text-muted">
+                      <Camera size={32} />
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-muted small mb-3">
+                  Upload a wide cover image for your profile.
+                </p>
+
+                <label className="btn btn-outline-primary">
+                  <Camera size={17} className="me-2" />
+                  Choose Cover Photo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={handleCoverChange}
+                  />
+                </label>
+
+                {cover && (
+                  <p className="small text-success mt-3 mb-0">
+                    Selected: {cover.name}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
         </div>
 
         
@@ -349,3 +426,4 @@ const GeneralSettingsPage: React.FC = () => {
 };
 
 export default GeneralSettingsPage;
+

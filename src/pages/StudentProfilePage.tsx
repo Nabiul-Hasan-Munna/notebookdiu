@@ -1,4 +1,4 @@
-
+﻿
 import React, { useCallback, useEffect, useState } from 'react';
 import { PostCard } from '../components/feed/PostCard';
 import { useParams, Link } from 'react-router-dom';
@@ -213,7 +213,7 @@ useEffect(() => {
             {/* Campus Cover Photo */}
             <div className="h-48 md:h-64 w-full relative overflow-hidden bg-slate-900">
               <img
-                src="https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1600&auto=format&fit=crop&q=80"
+                src={profileUser.cover_url || "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1600&auto=format&fit=crop&q=80"}
                 alt="DIU Campus Cover"
                 className="w-full h-full object-cover opacity-85"
               />
@@ -227,7 +227,7 @@ useEffect(() => {
                   <img
                     src={
                       profileUser.avatar_url ||
-                      'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=240&auto=format&fit=crop&q=80'
+                      '/default-avatar.svg'
                     }
                     alt={profileUser.name}
                     className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl object-cover ring-4 ring-white shadow-xl bg-white"
@@ -486,3 +486,5 @@ useEffect(() => {
     </div>
   );
 };
+
+

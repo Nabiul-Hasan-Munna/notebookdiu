@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, FolderDown, HelpCircle, Code, Link2, Image, Video } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -11,7 +11,7 @@ export const CreatePostPrompt: React.FC = () => {
     <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-3">
       <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
         <img
-          src={user?.avatar_url || 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=120&auto=format&fit=crop&q=80'}
+          src={user?.avatar_url || '/default-avatar.svg'}
           alt="Avatar"
           className="w-10 h-10 rounded-full object-cover ring-2 ring-slate-100"
         />
@@ -82,3 +82,4 @@ export const CreatePostPrompt: React.FC = () => {
     </div>
   );
 };
+

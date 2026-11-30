@@ -735,10 +735,10 @@ const loadCourse = async () => {
                             >
                               {member.avatar_url ? (
                                 <img
-                                  src={member.avatar_url}
-                                  alt={member.name}
-                                  className="w-10 h-10 rounded-full object-cover"
-                                />
+  src={member.avatar_url || '/default-avatar.svg'}
+  alt={member.name}
+  className="w-10 h-10 rounded-full object-cover"
+/>
                               ) : (
                                 <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
                                   {(member.name || 'S').charAt(0).toUpperCase()}

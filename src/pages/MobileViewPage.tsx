@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { Navbar } from '../components/layout/Navbar';
 import { Bell, Home, Search, Plus, Bookmark, User as UserIcon, Star, ThumbsUp, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -34,7 +34,7 @@ export const MobileViewPage: React.FC = () => {
                       <Bell className="w-4 h-4" />
                     </button>
                     <img
-                      src="https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=120&auto=format&fit=crop&q=80"
+                      src="/default-avatar.svg"
                       className="w-6 h-6 rounded-full object-cover"
                       alt="Avatar"
                     />
@@ -43,7 +43,7 @@ export const MobileViewPage: React.FC = () => {
 
                 {/* Greeting Banner */}
                 <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl p-4 shadow-sm">
-                  <p className="text-[11px] text-blue-100">Good morning, Munna 👋</p>
+                  <p className="text-[11px] text-blue-100">Good morning, Munna ðŸ‘‹</p>
                   <h4 className="font-bold text-sm mt-0.5">Explore Spring 2026 Resources</h4>
                 </div>
 
@@ -67,7 +67,7 @@ export const MobileViewPage: React.FC = () => {
                 <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2.5 shadow-sm text-left">
                   <div className="flex items-center gap-2">
                     <img
-                      src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80"
+                      src="/default-avatar.svg"
                       className="w-7 h-7 rounded-full object-cover"
                       alt="Rafiul"
                     />
@@ -131,7 +131,7 @@ export const MobileViewPage: React.FC = () => {
                 {/* Profile Header */}
                 <div className="bg-gradient-to-br from-[#0b1a3c] to-blue-900 text-white rounded-2xl p-4 text-center space-y-2 relative overflow-hidden">
                   <img
-                    src="https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=120&auto=format&fit=crop&q=80"
+                    src="/default-avatar.svg"
                     className="w-16 h-16 rounded-full object-cover ring-2 ring-cyan-400 mx-auto"
                     alt="Munna"
                   />
@@ -167,8 +167,8 @@ export const MobileViewPage: React.FC = () => {
                     JWT is a compact, URL-safe token format used for securely transmitting information...
                   </p>
                   <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
-                    <span>👍 24 Helpful</span>
-                    <span>💬 8 Comments</span>
+                    <span>ðŸ‘ 24 Helpful</span>
+                    <span>ðŸ’¬ 8 Comments</span>
                   </div>
                 </div>
               </div>
@@ -191,3 +191,4 @@ export const MobileViewPage: React.FC = () => {
     </div>
   );
 };
+

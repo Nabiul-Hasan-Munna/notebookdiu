@@ -1,4 +1,4 @@
-
+﻿
 import React, { useEffect, useState } from 'react';
 import { api, Notification } from '../../services/api';
 import { Link, useNavigate } from 'react-router-dom';
@@ -298,7 +298,7 @@ export const Navbar: React.FC = () => {
               className="flex items-center gap-2 pl-2 border-l border-slate-700 cursor-pointer group focus:outline-none"
             >
               <img
-                src={user?.avatar_url || 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=120&auto=format&fit=crop&q=80'}
+                src={user?.avatar_url || '/default-avatar.svg'}
                 alt={user?.name || 'User'}
                 className="w-8 h-8 rounded-full object-cover ring-2 ring-cyan-400/50 group-hover:ring-cyan-400 transition-all"
               />
@@ -377,3 +377,4 @@ export const Navbar: React.FC = () => {
     </header>
   );
 };
+

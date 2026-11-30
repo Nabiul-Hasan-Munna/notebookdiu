@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 import { User } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -37,7 +37,7 @@ export const AdminUsersPage: React.FC = () => {
     try {
       await api.updateUserRole(userId, newRole);
       setUsers(users.map(u => u.id === userId ? { ...u, role: newRole as any } : u));
-      showToast(`User role updated to ${newRole}! 🛡️`);
+      showToast(`User role updated to ${newRole}! ðŸ›¡ï¸`);
     } catch (err: any) {
       showToast(err.message || 'Failed to update role');
     }
@@ -130,7 +130,7 @@ export const AdminUsersPage: React.FC = () => {
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
                         <img
-                          src={u.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80'}
+                          src={u.avatar_url || '/default-avatar.svg'}
                           alt={u.name}
                           className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200"
                         />
@@ -198,3 +198,4 @@ export const AdminUsersPage: React.FC = () => {
     </div>
   );
 };
+

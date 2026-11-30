@@ -200,7 +200,7 @@ const handleResendCode = async () => {
           </div>
           <div>
             <span className="text-xl font-extrabold tracking-tight text-white">Universe<span className="text-cyan-400">DIU</span></span>
-            <p className="text-[10px] text-cyan-300 font-semibold tracking-widest uppercase">Learn â€¢ Share â€¢ Grow</p>
+            <p className="text-[10px] text-cyan-300 font-semibold tracking-widest uppercase">Learn • Share • Grow</p>
           </div>
         </div>
 
@@ -263,7 +263,7 @@ const handleResendCode = async () => {
             </div>
             <div>
               <h4 className="text-xs font-bold text-slate-200">Daffodil International University</h4>
-              <p className="text-[11px] text-slate-400">Ashulia Permanent Campus â€¢ Exclusive for DIU Students</p>
+              <p className="text-[11px] text-slate-400">Ashulia Permanent Campus • Exclusive for DIU Students</p>
             </div>
           </div>
         </section>
@@ -341,7 +341,7 @@ const handleResendCode = async () => {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                    placeholder="••••••••••••"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-sm text-slate-800 outline-none"
                   />
                   <button
@@ -553,7 +553,7 @@ const handleResendCode = async () => {
       </main>
 
       <footer className="relative z-20 w-full max-w-7xl mx-auto px-6 py-4 text-center text-[11px] text-slate-500">
-        UniverseDIU Platform â€¢ Daffodil International University â€¢ Designed for DIU Academic Excellence
+        UniverseDIU Platform • Daffodil International University • Designed for DIU Academic Excellence
       </footer>
     </div>
   );

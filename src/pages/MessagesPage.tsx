@@ -679,9 +679,8 @@ const deleteMessage = async (item: DirectMessage) => {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[char] || char));
 
-  const avatarHtml = (url?: string | null, size = 'avatar-lg') => url
-    ? `<div class="avatar ${size} flex-shrink-0"><img src="${escapeHtml(url)}" alt="" class="img-fluid" /></div>`
-    : `<div class="avatar ${size} flex-shrink-0 d-flex align-items-center justify-content-center"><i class="fi fi-rr-user"></i></div>`;
+  const avatarHtml = (url?: string | null, size = 'avatar-lg') =>
+  `<div class="avatar ${size} flex-shrink-0"><img src="${escapeHtml(url || '/default-avatar.svg')}" alt="" class="img-fluid" /></div>`;
 
   const renderConversationList = () => {
     const root = rootRef.current?.querySelector<HTMLElement>('[data-chx-slot="conversations"]');

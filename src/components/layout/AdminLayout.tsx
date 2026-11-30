@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { NavLink, Link, Outlet } from 'react-router-dom';
 import { LayoutDashboard, Users, ShieldAlert, FileText, ArrowLeft, Building2, BookOpen } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -59,7 +59,7 @@ export const AdminLayout: React.FC = () => {
           <div className="pt-6 border-t border-slate-800 space-y-3">
             <div className="flex items-center gap-2.5 px-2">
               <img
-                src={user?.avatar_url || 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=120&auto=format&fit=crop&q=80'}
+                src={user?.avatar_url || '/default-avatar.svg'}
                 className="w-8 h-8 rounded-full object-cover ring-2 ring-blue-500"
                 alt="Admin"
               />
@@ -88,3 +88,4 @@ export const AdminLayout: React.FC = () => {
     </div>
   );
 };
+

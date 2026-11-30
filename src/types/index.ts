@@ -1,4 +1,4 @@
-export type UserRole = 'STUDENT' | 'MODERATOR' | 'ADMIN' | 'SUPER_ADMIN';
+﻿export type UserRole = 'STUDENT' | 'MODERATOR' | 'ADMIN' | 'SUPER_ADMIN';
 
 export interface UserStats {
   posts: number;
@@ -26,6 +26,7 @@ export interface User {
   department: string;
   batch: string;
   avatar_url?: string;
+  cover_url?: string | null;
   knowledge_points: number;
   status: 'ACTIVE' | 'SUSPENDED' | 'BANNED';
   stats?: UserStats;
@@ -126,3 +127,4 @@ export interface AuditLog {
   actor_role: string;
   created_at: string;
 }
+

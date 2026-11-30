@@ -519,7 +519,7 @@ const documentAttachments = attachments.filter(
   {/* Add Main Comment */}
   <form onSubmit={handleAddComment} className="flex items-start gap-3">
     <img
-      src={user?.avatar_url || 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=120&auto=format&fit=crop&q=80'}
+      src={user?.avatar_url || '/default-avatar.svg'}
       className="w-9 h-9 rounded-full object-cover shrink-0"
       alt="Current User"
     />
@@ -690,5 +690,6 @@ const documentAttachments = attachments.filter(
     </div>
   );
 };
+
 
 

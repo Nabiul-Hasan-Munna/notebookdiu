@@ -1,4 +1,4 @@
-import { Router } from "express";
+﻿import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { query, asyncRoute } from "../db/index.js";
@@ -86,8 +86,8 @@ router.post(
         return res.status(403).json({
           error:
             existingUser.status === "SUSPENDED"
-              ? "Your account is suspended. Contact the DIU administrator."
-              : "Your account is banned. Contact the DIU administrator.",
+              ? "Your account is suspended. Contact the DIUNOTEBOOK administrator."
+              : "Your account is banned. Contact the DIUNOTEBOOK administrator.",
         });
       }
 
@@ -208,7 +208,7 @@ router.post(
 
     if (user.status === "SUSPENDED") {
       return res.status(403).json({
-        error: "Your account is suspended. Contact the DIU administrator.",
+        error: "Your account is suspended. Contact the DIUNOTEBOOK administrator.",
       });
     }
 
@@ -308,7 +308,7 @@ router.post(
       passwordHash,
       department || "Software Engineering",
       batch || "43",
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80",
+      null,
       hashCode(code),
     );
 
@@ -776,3 +776,4 @@ router.get('/me', verifyToken, asyncRoute(async (req, res) => {
 }));
 
 export default router;
+

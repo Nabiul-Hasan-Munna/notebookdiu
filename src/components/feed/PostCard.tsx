@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ThumbsUp,
@@ -43,7 +43,7 @@ const { user: currentUser } = useAuth();
 const isOwner = Number(currentUser?.id) === Number(post.author.id);
 
 const authorMetaParts = (post.author.meta || '')
-  .split(/â€¢|•/)
+  .split(/•/)
   .map(part => part.trim())
   .filter(Boolean);
 
@@ -382,7 +382,7 @@ const handleDeletePost = async () => {
   const handleShare = () => {
     const url = `${window.location.origin}/post/${post.id}`;
     navigator.clipboard.writeText(url);
-    showToast('Post link copied to clipboard! ðŸ“‹');
+    showToast('Post link copied to clipboard! 📋');
   };
 
   return (
@@ -401,7 +401,7 @@ const handleDeletePost = async () => {
         <div className="flex items-center gap-3">
           <Link to={`/profile/${post.author.id}`}>
             <img
-              src={post.author.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80'}
+              src={post.author.avatar || '/default-avatar.svg'}
               alt={post.author.name}
               className="w-10 h-10 rounded-full object-cover ring-2 ring-slate-100 hover:ring-blue-400 transition-all"
             />
@@ -753,7 +753,7 @@ const handleDeletePost = async () => {
                         {attachment.name}
                       </p>
                       <p className="text-[11px] text-slate-500">
-                        {attachment.size} · Document {index + 1}
+                        {attachment.size} Â· Document {index + 1}
                       </p>
                     </div>
                   </div>
@@ -894,7 +894,7 @@ const handleDeletePost = async () => {
           <img
             src={
               item.author.avatar ||
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80'
+              '/default-avatar.svg'
             }
             alt={item.author.name}
             className="w-9 h-9 rounded-full object-cover shrink-0"
@@ -980,7 +980,7 @@ const handleDeletePost = async () => {
                 <img
                   src={
                     currentUser?.avatar_url ||
-                    'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=80'
+                    '/default-avatar.svg'
                   }
                   alt={currentUser?.name || 'Your avatar'}
                   className="w-9 h-9 rounded-full object-cover shrink-0"
@@ -1067,4 +1067,5 @@ const handleDeletePost = async () => {
 
   
 };
+
 
