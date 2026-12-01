@@ -134,21 +134,12 @@ export const Navbar: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
 
         {/* Brand Logo */}
-        <Link to="/feed" className="flex items-center gap-3 shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 p-0.5 flex items-center justify-center shadow-lg shadow-blue-500/20">
-            <div className="w-full h-full bg-[#0b1a3c] rounded-[9px] flex items-center justify-center">
-              <svg className="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="6" />
-                <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-30 12 12)" />
-              </svg>
-            </div>
-          </div>
-
-          <div>
-            <span className="text-lg font-extrabold tracking-tight text-white">
-              Universe<span className="text-cyan-400">DIU</span>
-            </span>
-          </div>
+        <Link to="/feed" className="flex items-center shrink-0">
+          <img
+  src="/chathive/assets/images/DIUNOTEBOOK%20Orbit%20Book%20Logo.png"
+  alt="DIUNOTEBOOK"
+  className="w-[250px] object-contain"
+/>
         </Link>
 
         {/* Search Bar */}

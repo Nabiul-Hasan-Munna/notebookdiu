@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Camera, UserRound, Save, CheckCircle2, AlertCircle, ShieldCheck } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { Navbar } from '../components/layout/Navbar';
 
 const GeneralSettingsPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
@@ -158,7 +159,7 @@ const [coverPreview, setCoverPreview] = useState('');
         onChange={(event) => updateField(field, event.target.value)}
         placeholder={placeholder}
       />
-    </div>
+      </div>
   );
 
   const avatarUrl =
@@ -167,7 +168,9 @@ const [coverPreview, setCoverPreview] = useState('');
     '';
 
   return (
-    <div className="container-fluid py-4">
+    <div className="min-h-screen bg-slate-50">
+      <Navbar />
+      <div className="container-fluid py-4">
       <div className="mb-4">
         <h2 className="fw-bold mb-1">General Settings</h2>
         <p className="text-muted mb-0">
@@ -421,6 +424,7 @@ const [coverPreview, setCoverPreview] = useState('');
       </div>
             </form>
 
+      </div>
     </div>
   );
 };
