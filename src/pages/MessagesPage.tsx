@@ -17,9 +17,45 @@ function formatFileSize(size: number | null) {
 }
 
 export function MessagesPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const rootRef = useRef<HTMLDivElement>(null);
   const [templateHtml, setTemplateHtml] = useState('');
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !templateHtml) return;
+
+    const displayName = user?.name?.trim() || 'User';
+    const email = user?.email || '';
+    const avatar = user?.avatar_url ||
+      '/chathive/assets/images/avatar/1.png';
+
+    root.querySelectorAll<HTMLElement>(
+      '[data-chx-current-user-name]'
+    ).forEach(element => {
+      element.textContent = displayName;
+    });
+
+    root.querySelectorAll<HTMLElement>(
+      '[data-chx-current-user-email]'
+    ).forEach(element => {
+      element.textContent = email;
+    });
+
+    root.querySelectorAll<HTMLImageElement>(
+      '[data-chx-current-user-avatar]'
+    ).forEach(element => {
+      element.src = avatar;
+    });
+
+    const profileLink = root.querySelector<HTMLAnchorElement>(
+      '[data-chx-profile-link]'
+    );
+
+    if (profileLink) {
+      profileLink.href = user ? `/profile/${user.id}` : '/login';
+    }
+  }, [templateHtml, user]);
+
   const [conversationSearch, setConversationSearch] = useState('');
   const [attachmentPreviews, setAttachmentPreviews] = useState<Record<number, string>>({});
 
@@ -902,6 +938,25 @@ const previousScrollTop = previousWrapper?.scrollTop ?? 0;
   useEffect(() => { if (templateHtml) renderStudentResults(); }, [templateHtml, students, search, searching]);
   useEffect(() => { if (templateHtml) renderProfile(); }, [templateHtml, selected]);
   useEffect(() => {
+    if (!templateHtml || !rootRef.current) return;
+
+    const totalUnreadMessages = conversations.reduce(
+      (total, item) => total + Number(item.unread_count || 0),
+      0
+    );
+
+    const updateBadge = (selector: string) => {
+      const badge = rootRef.current?.querySelector<HTMLElement>(selector);
+      if (!badge) return;
+
+      badge.textContent = String(totalUnreadMessages);
+      badge.style.display = totalUnreadMessages > 0 ? '' : 'none';
+    };
+
+    updateBadge('[data-chx-personal-unread-badge]');
+    updateBadge('[data-chx-all-unread-badge]');
+  }, [templateHtml, conversations]);
+  useEffect(() => {
     if (!rootRef.current || !templateHtml) return;
     const host = rootRef.current.querySelector<HTMLElement>('[data-chx-toast]');
     if (!host) return;
@@ -1004,6 +1059,13 @@ if (openNotification) {
   }
   return;
 }
+      const logoutButton = target.closest('[data-chx-logout]');
+      if (logoutButton) {
+        event.preventDefault();
+        logout();
+        window.location.assign('/login');
+        return;
+      }
       const conversation = target.closest<HTMLElement>('[data-chx-conversation-id]');
       if (conversation) {
         const item = conversations.find(value => value.id === Number(conversation.dataset.chxConversationId));
@@ -1120,6 +1182,6 @@ if (openNotification) {
   }, [templateHtml, conversations, selected, messages, students, search, showNewMessage, selectedFiles, replyingTo, message, sending]);
 
   return (
-    <div ref={rootRef} className="chx-template-mount" data-bs-theme="light" dangerouslySetInnerHTML={{ __html: templateHtml || (error ? `<div class="alert alert-danger m-4">${escapeHtml(error)}</div>` : '<div class="d-flex align-items-center justify-content-center min-vh-100 text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Loading Chathive messages...</div>') }} />
+    <div ref={rootRef} className="chx-template-mount" data-bs-theme="light" dangerouslySetInnerHTML={{ __html: templateHtml || (error ? `<div class="alert alert-danger m-4">${escapeHtml(error)}</div>` : '<div class="d-flex align-items-center justify-content-center min-vh-100 text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Loading DIUNOTEBOOK messages...</div>') }} />
   );
 }
