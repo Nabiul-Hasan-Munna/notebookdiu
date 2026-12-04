@@ -57,9 +57,19 @@ export interface Attachment {
 
 export interface Post {
   id: number;
+  status?: 'PUBLISHED' | 'PENDING' | 'UNDER_REVIEW' | 'HIDDEN' | 'REMOVED' | 'REJECTED';
   type: 'Knowledge' | 'Resource' | 'Question' | 'Project' | 'Link' | 'Media';
   title: string;
   content: string;
+  moderation?: {
+  aiDecision: string | null;
+  riskLevel: string | null;
+  confidence: number | null;
+  reasons: string[];
+  reviewStatus: string | null;
+  reviewNotes: string | null;
+  reviewedAt: string | null;
+};
   tags: string[];
   helpfulCount: number;
   commentsCount: number;

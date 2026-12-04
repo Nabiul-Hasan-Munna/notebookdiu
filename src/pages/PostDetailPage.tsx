@@ -21,8 +21,12 @@ export const PostDetailPage: React.FC = () => {
   const { user } = useAuth();
 
   const [post, setPost] = useState<Post | null>(null);
+  
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const [accessDenied, setAccessDenied] = useState(false);
+const [loadError, setLoadError] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
 const [submittingComment, setSubmittingComment] = useState(false);
 
@@ -51,6 +55,11 @@ const attachments = post?.attachments?.length
   : post?.attachment
     ? [post.attachment]
     : [];
+
+
+const isRejectedPost = ["REJECTED", "HIDDEN", "REMOVED"].includes(
+  String(post?.status || "").toUpperCase()
+);
 
 
     const imageAttachments = attachments.filter((attachment) => {
@@ -148,21 +157,51 @@ const documentAttachments = attachments.filter(
   }
 };
 
-  const loadData = async () => {
+
+const loadData = async () => {
+  setLoading(true);
+  setAccessDenied(false);
+  setLoadError(null);
+  setPost(null);
+  setComments([]);
+
+  try {
+    const postId = id || '1';
+
+    // Load the post first. If access is denied,
+    // do not request comments.
+    const postData = await api.getPostById(postId);
+
+    setPost(postData);
+
+    // Load comments only after post access is confirmed.
     try {
-      const postId = id || '1';
-      const [postData, commentsData] = await Promise.all([
-        api.getPostById(postId),
-        api.getComments(postId)
-      ]);
-      setPost(postData);
+      const commentsData = await api.getComments(postId);
       setComments(commentsData);
-    } catch (err) {
-      console.error('Failed to load post details', err);
-    } finally {
-      setLoading(false);
+    } catch (commentError: any) {
+      console.error('Failed to load comments:', commentError);
+      setComments([]);
     }
-  };
+  } catch (err: any) {
+    console.error('Failed to load post details', err);
+
+    const message = String(err?.message || '').toLowerCase();
+
+    if (
+      message.includes('access') ||
+      message.includes('permission') ||
+      message.includes('403') ||
+      message.includes('forbidden')
+    ) {
+      setAccessDenied(true);
+    } else {
+      setLoadError(err?.message || 'Failed to load post.');
+    }
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   useEffect(() => {
     loadData();
@@ -277,12 +316,43 @@ const documentAttachments = attachments.filter(
           <span>Back to feed</span>
         </Link>
 
-        {loading || !post ? (
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-12 text-center shadow-sm flex flex-col items-center justify-center gap-2">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
-            <p className="text-xs text-slate-500 font-semibold">Loading post details...</p>
-          </div>
-        ) : (
+        
+{loading ? (
+  <div className="bg-white rounded-3xl border p-12 text-center">
+    <Loader2 className="w-6 h-6 animate-spin text-blue-600 mx-auto" />
+    <p className="text-sm text-slate-500 mt-2">
+      Loading post details...
+    </p>
+  </div>
+) : accessDenied ? (
+  <div className="bg-white rounded-3xl border border-red-200 p-10 text-center">
+    <div className="text-red-600 text-xl font-bold mb-2">
+      Access Denied
+    </div>
+    <p className="text-slate-600 text-sm mb-4">
+      You do not have permission to view this post.
+    </p>
+    <Link to="/feed" className="btn btn-primary">
+      Back to Feed
+    </Link>
+  </div>
+) : loadError ? (
+  <div className="bg-white rounded-3xl border border-red-200 p-10 text-center">
+    <p className="text-red-600 font-semibold">{loadError}</p>
+    <Link to="/feed" className="btn btn-primary mt-3">
+      Back to Feed
+    </Link>
+  </div>
+) : !post ? (
+  <div className="bg-white rounded-3xl border p-10 text-center">
+    Post not found.
+    <div className="mt-3">
+      <Link to="/feed">Back to Feed</Link>
+    </div>
+  </div>
+) : (
+
+
           <article className="bg-white rounded-3xl border border-slate-200/80 p-6 md:p-8 shadow-sm space-y-6">
             {/* Author Header */}
             <div className="flex items-start justify-between">
@@ -302,6 +372,48 @@ const documentAttachments = attachments.filter(
                 {post.type}
               </span>
             </div>
+
+            {post && (() => {
+  const status = String(
+    post.status || post.moderation?.reviewStatus || "PUBLISHED"
+  ).toUpperCase();
+
+  if (status === "PENDING" || status === "UNDER_REVIEW") {
+    return (
+      <div className="alert alert-warning mb-4" role="alert">
+        <h5 className="alert-heading mb-2">
+          Under Review — Not publicly accessible
+        </h5>
+        <p className="mb-1">
+          This post is under review and is not publicly accessible.
+        </p>
+        <p className="mb-0">
+          Only you and authorized Admin/Moderators can view this post
+          while it is under review.
+        </p>
+      </div>
+    );
+  }
+
+  if (status === "REJECTED" || status === "HIDDEN" || status === "REMOVED") {
+    return (
+      <div className="alert alert-danger mb-4" role="alert">
+        <h5 className="alert-heading mb-2">
+          Post Rejected — Not publicly accessible
+        </h5>
+        <p className="mb-0">
+          This post is not publicly accessible.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-success" role="status">
+      <strong>Published</strong>
+    </div>
+  );
+})()}
 
             {/* Post Title & Content */}
             <div className="space-y-3">
@@ -466,10 +578,13 @@ const documentAttachments = attachments.filter(
             {/* Engagement Metric Bar */}
             <div className="flex items-center justify-between py-4 border-y border-slate-100 text-xs font-semibold text-slate-600">
               <button
-                onClick={handleHelpful}
-                className={`flex items-center gap-2 transition-colors ${
+                  onClick={handleHelpful}
+                  disabled={isRejectedPost}
+                                
+                className={`flex items-center gap-2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                   post.hasLiked ? 'text-blue-600 font-bold' : 'hover:text-blue-600'
                 }`}
+
               >
                 <ThumbsUp className="w-4 h-4 text-blue-600" />
                 <span>{post.helpfulCount} Helpful</span>
@@ -480,26 +595,33 @@ const documentAttachments = attachments.filter(
                 <span>{totalComments} Comments</span>
               </span>
 
-              <button
-                onClick={handleSave}
-                className={`flex items-center gap-2 transition-colors ${
-                  post.isSaved ? 'text-blue-600 font-bold' : 'hover:text-blue-600'
-                }`}
-              >
-                <Bookmark className="w-4 h-4" />
-                <span>{post.isSaved ? 'Saved' : 'Save'}</span>
-              </button>
+              
+<button
+  onClick={handleSave}
+  disabled={isRejectedPost}
+  className={`flex items-center gap-2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+    post.isSaved ? 'text-blue-600 font-bold' : 'hover:text-blue-600'
+  }`}
+>
+  <Bookmark className="w-4 h-4" />
+  <span>{post.isSaved ? 'Saved' : 'Save'}</span>
+</button>
 
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(window.location.href);
-                  showToast('Link copied! ðŸ“‹');
-                }}
-                className="flex items-center gap-2 hover:text-blue-600 transition-colors"
-              >
-                <Share2 className="w-4 h-4" />
-                <span>Share</span>
-              </button>
+
+              
+<button
+  type="button"
+  disabled={isRejectedPost}
+  onClick={() => {
+    navigator.clipboard.writeText(window.location.href);
+    showToast('Link copied!');
+  }}
+  className="flex items-center gap-2 hover:text-blue-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+>
+  <Share2 className="w-4 h-4" />
+  <span>Share</span>
+</button>
+
             </div>
 
             {/* Comments Thread */}
@@ -517,6 +639,7 @@ const documentAttachments = attachments.filter(
   </div>
 
   {/* Add Main Comment */}
+  {!isRejectedPost && (
   <form onSubmit={handleAddComment} className="flex items-start gap-3">
     <img
       src={user?.avatar_url || '/default-avatar.svg'}
@@ -544,6 +667,7 @@ const documentAttachments = attachments.filter(
       </button>
     </div>
   </form>
+  )}
 
   {/* Recursive Comment Renderer */}
   <div className="space-y-5">
@@ -601,22 +725,24 @@ const documentAttachments = attachments.filter(
                     {new Date(item.createdAt).toLocaleString()}
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReplyingTo(
-                        replyingTo === item.id ? null : item.id
-                      );
-                      setReplyText('');
-                    }}
-                    className="hover:text-blue-600"
-                  >
-                    Reply
-                  </button>
+                  {!isRejectedPost && (
+  <button
+    type="button"
+    onClick={() => {
+      setReplyingTo(
+        replyingTo === item.id ? null : item.id
+      );
+      setReplyText('');
+    }}
+    className="hover:text-blue-600"
+  >
+    Reply
+  </button>
+)}
                 </div>
 
                 {/* Reply Form */}
-                {replyingTo === item.id && (
+               {!isRejectedPost && replyingTo === item.id && (
                   <form
                     onSubmit={(e) => handleAddReply(e, item.id)}
                     className="flex gap-2 mt-3"
@@ -690,6 +816,7 @@ const documentAttachments = attachments.filter(
     </div>
   );
 };
+
 
 
 

@@ -29,7 +29,15 @@ export interface Notification {
   actor_id: number | null;
   post_id: number | null;
   comment_id: number | null;
-  type: 'COMMENT' | 'REPLY' | 'HELPFUL';
+  type:
+  | 'COMMENT'
+  | 'REPLY'
+  | 'HELPFUL'
+  | 'MESSAGE'
+  | 'POST_SUBMITTED'
+  | 'POST_REVIEW'
+  | 'POST_PUBLISHED'
+  | 'POST_REJECTED';
   message: string;
   is_read: number;
   created_at: string;
@@ -443,7 +451,20 @@ async changePassword(payload: {
     tags?: string[];
     files?: File[];
     attachment?: any;
-  }): Promise<{ postId: number; attachmentCount?: number }> {
+  }): Promise<{
+  postId: number;
+  status: string;
+  message?: string;
+  moderation?: {
+    decision: string;
+    riskLevel: string;
+    confidence: number;
+    reasons: string[];
+    model?: string;
+    checked: boolean;
+  };
+  attachmentCount?: number;
+}> {
     const formData = new FormData();
 
     formData.append('title', payload.title);
@@ -1224,5 +1245,34 @@ async sendDirectMessage(
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to fetch audit logs');
     return data.logs || [];
-  }
+  },
+
+
+
+  async searchUsers(search: string): Promise<Array<{
+    id: number;
+    name: string;
+    department: string | null;
+    batch: string | null;
+    avatar_url: string | null;
+  }>> {
+    const params = new URLSearchParams({ q: search.trim() });
+
+    const res = await fetch(
+      `${API_BASE}/users/search?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: getAuthHeaders()
+      }
+    );
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to search students.');
+    }
+
+    return data.users || [];
+  },
+
 };

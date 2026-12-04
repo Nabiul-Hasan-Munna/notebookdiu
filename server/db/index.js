@@ -99,6 +99,7 @@ export async function closeDatabase() { await pool.end(); }
 export default pool;
 
 
+
 export async function awardKnowledgePoints({
   userId,
   postId,
@@ -106,11 +107,16 @@ export async function awardKnowledgePoints({
   eventType,
   eventKey,
   description,
+  connection: existingConnection = null,
 }) {
-  const connection = await pool.getConnection();
+  const connection = existingConnection || (await pool.getConnection());
+
+  const ownsConnection = !existingConnection;
 
   try {
-    await connection.beginTransaction();
+    if (ownsConnection) {
+      await connection.beginTransaction();
+    }
 
     const [result] = await connection.execute(
       `
@@ -123,18 +129,28 @@ export async function awardKnowledgePoints({
 
     if (result.affectedRows === 1) {
       await connection.execute(
-        `UPDATE users SET knowledge_points = knowledge_points + ? WHERE id = ?`,
+        `UPDATE users
+         SET knowledge_points = knowledge_points + ?
+         WHERE id = ?`,
         [points, userId],
       );
     }
 
-    await connection.commit();
+    if (ownsConnection) {
+      await connection.commit();
+    }
+
     return result.affectedRows === 1;
   } catch (error) {
-    await connection.rollback();
+    if (ownsConnection) {
+      await connection.rollback();
+    }
+
     throw error;
   } finally {
-    connection.release();
+    if (ownsConnection) {
+      connection.release();
+    }
   }
 }
 

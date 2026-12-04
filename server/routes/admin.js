@@ -1,5 +1,5 @@
 ﻿import { Router } from 'express';
-import { query, asyncRoute, pool } from "../db/index.js";
+import { query, asyncRoute, pool, awardKnowledgePoints } from "../db/index.js";
 import { verifyToken, requireRole } from '../middleware/auth.js';
 import { logAudit } from '../middleware/audit.js';
 
@@ -190,31 +190,19 @@ router.patch('/moderation/:postId', asyncRoute(async (req, res) => {
     let pointsAwarded = 0;
 
     // Award +10 only once for the lifetime of this post.
+    // Award +10 only once for the lifetime of this post.
     if (approved) {
-      const [reward] = await connection.execute(
-        `
-        INSERT IGNORE INTO knowledge_points_ledger
-          (user_id, post_id, points, event_type, event_key, description)
-        VALUES (?, ?, 10, 'POST_PUBLISHED', ?, ?)
-      `,
-        [
-          item.author_id,
-          postId,
-          `post:${postId}:published`,
-          "Post approved by moderator",
-        ],
-      );
+      const rewarded = await awardKnowledgePoints({
+        userId: item.author_id,
+        postId,
+        points: 10,
+        eventType: "POST_PUBLISHED",
+        eventKey: `post:${postId}:published`,
+        description: "Post approved by moderator",
+        connection,
+      });
 
-      if (reward.affectedRows === 1) {
-        await connection.execute(
-          `
-          UPDATE users
-          SET knowledge_points = knowledge_points + 10
-          WHERE id = ?
-        `,
-          [item.author_id],
-        );
-
+      if (rewarded) {
         pointsAwarded = 10;
       }
     }
@@ -295,6 +283,31 @@ router.patch('/moderation/:postId', asyncRoute(async (req, res) => {
           notes,
           pointsAwarded,
         }),
+      ],
+    );
+
+    // Notify post owner about moderator's final decision.
+    const notificationType = approved ? "POST_PUBLISHED" : "POST_REJECTED";
+
+    const notificationMessage = approved
+      ? "Your post has been approved by a moderator and published."
+      : `Your post was rejected by a moderator. Reason: ${
+          notes || "The post did not meet community guidelines."
+        }`;
+
+    await connection.execute(
+      `
+  INSERT IGNORE INTO notifications
+    (user_id, actor_id, post_id, type, message, event_key)
+  VALUES (?, ?, ?, ?, ?, ?)
+  `,
+      [
+        item.author_id,
+        req.user.id,
+        postId,
+        notificationType,
+        notificationMessage,
+        approved ? `post:${postId}:published` : `post:${postId}:rejected`,
       ],
     );
 
@@ -1069,7 +1082,7 @@ router.patch(
          JOIN user_violations v ON v.id = a.violation_id
          WHERE a.id = ?
          FOR UPDATE`,
-        [appealId]
+        [appealId],
       );
 
       const appeal = appealRows[0];
@@ -1082,14 +1095,14 @@ router.patch(
       if (appeal.status !== "PENDING") {
         await connection.rollback();
         return res.status(409).json({
-          error: "This appeal has already been reviewed."
+          error: "This appeal has already been reviewed.",
         });
       }
 
       if (decision === "APPROVED" && appeal.violation_status !== "ACTIVE") {
         await connection.rollback();
         return res.status(409).json({
-          error: "This violation is no longer active."
+          error: "This violation is no longer active.",
         });
       }
 
@@ -1103,7 +1116,7 @@ router.patch(
              reviewer_note = ?,
              reviewed_at = NOW()
          WHERE id = ?`,
-        [decision, req.user.id, reviewerNote || null, appealId]
+        [decision, req.user.id, reviewerNote || null, appealId],
       );
 
       if (decision === "APPROVED") {
@@ -1112,7 +1125,7 @@ router.patch(
            SET status = 'REVERSED',
                reviewed_by = ?
            WHERE id = ? AND status = 'ACTIVE'`,
-          [req.user.id, appeal.violation_id]
+          [req.user.id, appeal.violation_id],
         );
       }
 
@@ -1137,9 +1150,34 @@ router.patch(
             appeal_id: appealId,
             violation_id: appeal.violation_id,
             student_id: appeal.user_id,
-            reviewer_note: reviewerNote || null
-          })
-        ]
+            reviewer_note: reviewerNote || null,
+          }),
+        ],
+      );
+
+      // Notify post owner about moderator's final decision.
+      const notificationType = approved ? "POST_PUBLISHED" : "POST_REJECTED";
+
+      const notificationMessage = approved
+        ? "Your post has been approved by a moderator and published."
+        : `Your post was rejected by a moderator. Reason: ${
+            notes || "The post did not meet community guidelines."
+          }`;
+
+      await connection.execute(
+        `
+      INSERT IGNORE INTO notifications
+        (user_id, actor_id, post_id, type, message, event_key)
+      VALUES (?, ?, ?, ?, ?, ?)
+      `,
+        [
+          item.author_id,
+          req.user.id,
+          postId,
+          notificationType,
+          notificationMessage,
+          approved ? `post:${postId}:published` : `post:${postId}:rejected`,
+        ],
       );
 
       await connection.commit();
@@ -1147,7 +1185,7 @@ router.patch(
       res.json({
         success: true,
         message: `Appeal ${decision.toLowerCase()} successfully.`,
-        status: decision
+        status: decision,
       });
     } catch (error) {
       await connection.rollback();

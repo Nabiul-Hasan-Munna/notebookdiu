@@ -1,26 +1,146 @@
 ﻿
 import React, { useEffect, useState } from 'react';
-import { api, Notification } from '../../services/api';
+import { api } from '../../services/api';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Search, Bell, MessageSquare, Shield, LogOut, User,
-  MessageCircle, CornerDownRight, ThumbsUp,Settings,
-  CheckCheck as UserIcon, Bookmark
+  Search,
+  Bell,
+  MessageSquare,
+  Shield,
+  LogOut,
+  MessageCircle,
+  CornerDownRight,
+  ThumbsUp,
+  Settings,
+  CheckCheck as UserIcon,
+  Bookmark,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
+// ==========================================
+// Notification Types
+// ==========================================
+
+type NotificationMetadata = {
+  aiDecision?: string;
+  riskLevel?: string;
+  confidence?: number;
+  reasons?: string[];
+  model?: string | null;
+};
+
+type AppNotification = {
+  id: number;
+  type: string;
+  message: string;
+  actor_name?: string;
+  actor_avatar?: string;
+  is_read: number;
+  created_at: string;
+  post_id?: number | null;
+  comment_id?: number | null;
+  metadata?: NotificationMetadata | string | null;
+};
+
+// ==========================================
+// AI Notification Metadata Component
+// ==========================================
+
+const NotificationAIMetadata: React.FC<{
+  metadata?: NotificationMetadata | string | null;
+}> = ({ metadata }) => {
+  let data: NotificationMetadata | null = null;
+
+  try {
+    data =
+      typeof metadata === 'string'
+        ? JSON.parse(metadata)
+        : metadata || null;
+  } catch {
+    return null;
+  }
+
+  if (!data || typeof data !== 'object') return null;
+
+  const decision = data.aiDecision || 'UNKNOWN';
+
+  const decisionColor =
+    decision === 'APPROVED'
+      ? 'text-green-700 bg-green-100'
+      : decision === 'REJECTED'
+        ? 'text-red-700 bg-red-100'
+        : 'text-amber-700 bg-amber-100';
+
+  return (
+    <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-slate-600">
+          AI Decision:
+        </span>
+
+        <span
+          className={`text-xs font-bold px-2 py-1 rounded ${decisionColor}`}
+        >
+          {decision}
+        </span>
+
+        {data.riskLevel && (
+          <span className="text-xs text-slate-600">
+            Risk: <strong>{data.riskLevel}</strong>
+          </span>
+        )}
+      </div>
+
+      {typeof data.confidence === 'number' && (
+        <div className="text-xs text-slate-600">
+          Confidence: <strong>{data.confidence}%</strong>
+        </div>
+      )}
+
+      {Array.isArray(data.reasons) && data.reasons.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-slate-600 mb-1">
+            AI Reasoning:
+          </p>
+
+          <ul className="list-disc pl-4 space-y-1">
+            {data.reasons.map((reason, index) => (
+              <li key={index} className="text-xs text-slate-600">
+                {reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {data.model && (
+        <p className="text-xs text-slate-400">
+          Model: {data.model}
+        </p>
+      )}
+    </div>
+  );
+};
+
+// ==========================================
+// Navbar Component
+// ==========================================
+
 export const Navbar: React.FC = () => {
   const { user, logout, isAdmin } = useAuth();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const navigate = useNavigate();
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
 
-  // Direct message unread count
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);
+
+  // ==========================================
+  // Load Unread Notification Count
+  // ==========================================
 
   const loadUnreadCount = async () => {
     try {
@@ -31,12 +151,17 @@ export const Navbar: React.FC = () => {
     }
   };
 
+  // ==========================================
+  // Load Unread Messages
+  // ==========================================
+
   const loadUnreadMessages = async () => {
     try {
       const conversations = await api.getConversations();
 
       const total = conversations.reduce(
-        (sum, conversation) => sum + Number(conversation.unread_count || 0),
+        (sum, conversation) =>
+          sum + Number(conversation.unread_count || 0),
         0
       );
 
@@ -46,28 +171,38 @@ export const Navbar: React.FC = () => {
     }
   };
 
+  // ==========================================
+  // Load Notification Dropdown
+  // ==========================================
+
   const loadNotificationDropdown = async () => {
     try {
       const data = await api.getNotifications();
-      setNotifications(data.slice(0, 8));
+
+      setNotifications(data.slice(0, 8) as AppNotification[]);
+
       await loadUnreadCount();
     } catch (error) {
       console.error('Failed to load notifications:', error);
     }
   };
 
-  // Refresh notification and message badges
+  // ==========================================
+  // Refresh Notification and Message Badges
+  // ==========================================
+
   useEffect(() => {
     const refresh = async () => {
       await Promise.all([
         loadUnreadCount(),
-        loadUnreadMessages()
+        loadUnreadMessages(),
       ]);
 
       if (notificationsOpen) {
         try {
           const data = await api.getNotifications();
-          setNotifications(data.slice(0, 8));
+
+          setNotifications(data.slice(0, 8) as AppNotification[]);
         } catch (error) {
           console.error('Failed to refresh notifications:', error);
         }
@@ -81,20 +216,26 @@ export const Navbar: React.FC = () => {
     return () => window.clearInterval(interval);
   }, [notificationsOpen]);
 
-  const handleNotificationClick = async (notification: Notification) => {
+  // ==========================================
+  // Handle Notification Click
+  // ==========================================
+
+  const handleNotificationClick = async (
+    notification: AppNotification
+  ) => {
     try {
       if (Number(notification.is_read) === 0) {
         await api.markNotificationRead(notification.id);
 
-        setNotifications(prev =>
-          prev.map(item =>
+        setNotifications((prev) =>
+          prev.map((item) =>
             item.id === notification.id
               ? { ...item, is_read: 1 }
               : item
           )
         );
 
-        setUnreadCount(prev => Math.max(0, prev - 1));
+        setUnreadCount((prev) => Math.max(0, prev - 1));
       }
 
       setNotificationsOpen(false);
@@ -107,12 +248,19 @@ export const Navbar: React.FC = () => {
     }
   };
 
+  // ==========================================
+  // Mark All Notifications Read
+  // ==========================================
+
   const handleMarkAllRead = async () => {
     try {
       await api.markAllNotificationsRead();
 
-      setNotifications(prev =>
-        prev.map(item => ({ ...item, is_read: 1 }))
+      setNotifications((prev) =>
+        prev.map((item) => ({
+          ...item,
+          is_read: 1,
+        }))
       );
 
       setUnreadCount(0);
@@ -121,13 +269,23 @@ export const Navbar: React.FC = () => {
     }
   };
 
+  // ==========================================
+  // Search
+  // ==========================================
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
 
     if (searchQuery.trim()) {
-      navigate(`/explore?search=${encodeURIComponent(searchQuery.trim())}`);
+      navigate(
+        `/explore?search=${encodeURIComponent(searchQuery.trim())}`
+      );
     }
   };
+
+  // ==========================================
+  // Render
+  // ==========================================
 
   return (
     <header className="sticky top-0 z-50 bg-[#0b1a3c] text-white border-b border-slate-800 shadow-md">
@@ -136,15 +294,18 @@ export const Navbar: React.FC = () => {
         {/* Brand Logo */}
         <Link to="/feed" className="flex items-center shrink-0">
           <img
-  src="/chathive/assets/images/DIUNOTEBOOK%20Orbit%20Book%20Logo.png"
-  alt="DIUNOTEBOOK"
-  className="w-[250px] object-contain"
-/>
+            src="/chathive/assets/images/DIUNOTEBOOK%20Orbit%20Book%20Logo.png"
+            alt="DIUNOTEBOOK"
+            className="w-[250px] object-contain"
+          />
         </Link>
 
         {/* Search Bar */}
         <div className="flex-1 max-w-xl mx-2">
-          <form onSubmit={handleSearch} className="relative group">
+          <form
+            onSubmit={handleSearch}
+            className="relative group"
+          >
             <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-cyan-400">
               <Search className="w-4 h-4" />
             </div>
@@ -173,6 +334,7 @@ export const Navbar: React.FC = () => {
             <button
               onClick={() => {
                 const nextState = !notificationsOpen;
+
                 setNotificationsOpen(nextState);
 
                 if (nextState) {
@@ -193,8 +355,12 @@ export const Navbar: React.FC = () => {
 
             {notificationsOpen && (
               <div className="absolute right-0 top-12 z-50 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden text-slate-800">
+
+                {/* Notification Header */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-                  <h3 className="font-bold text-slate-900">Notifications</h3>
+                  <h3 className="font-bold text-slate-900">
+                    Notifications
+                  </h3>
 
                   {unreadCount > 0 && (
                     <button
@@ -206,6 +372,7 @@ export const Navbar: React.FC = () => {
                   )}
                 </div>
 
+                {/* Notification List */}
                 <div className="max-h-96 overflow-y-auto">
                   {notifications.length === 0 ? (
                     <div className="py-10 text-center text-sm text-slate-500">
@@ -213,14 +380,19 @@ export const Navbar: React.FC = () => {
                       No notifications yet
                     </div>
                   ) : (
-                    notifications.map(notification => (
+                    notifications.map((notification) => (
                       <button
                         key={notification.id}
-                        onClick={() => handleNotificationClick(notification)}
+                        onClick={() =>
+                          handleNotificationClick(notification)
+                        }
                         className={`w-full flex items-start gap-3 p-4 text-left hover:bg-slate-50 border-b border-slate-100 ${
-                          Number(notification.is_read) === 0 ? 'bg-blue-50/60' : ''
+                          Number(notification.is_read) === 0
+                            ? 'bg-blue-50/60'
+                            : ''
                         }`}
                       >
+                        {/* Notification Icon */}
                         <div className="w-9 h-9 shrink-0 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
                           {notification.type === 'COMMENT' ? (
                             <MessageCircle className="w-4 h-4" />
@@ -231,6 +403,7 @@ export const Navbar: React.FC = () => {
                           )}
                         </div>
 
+                        {/* Notification Content */}
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-slate-700">
                             <span className="font-semibold">
@@ -240,10 +413,20 @@ export const Navbar: React.FC = () => {
                           </p>
 
                           <p className="text-xs text-slate-400 mt-1">
-                            {new Date(notification.created_at).toLocaleString()}
+                            {new Date(
+                              notification.created_at
+                            ).toLocaleString()}
                           </p>
+
+                          {/* AI Moderation Details */}
+                          {notification.metadata && (
+                            <NotificationAIMetadata
+                              metadata={notification.metadata}
+                            />
+                          )}
                         </div>
 
+                        {/* Unread Indicator */}
                         {Number(notification.is_read) === 0 && (
                           <span className="w-2 h-2 rounded-full bg-blue-600 mt-2 shrink-0" />
                         )}
@@ -252,6 +435,7 @@ export const Navbar: React.FC = () => {
                   )}
                 </div>
 
+                {/* View All */}
                 <Link
                   to="/notifications"
                   onClick={() => setNotificationsOpen(false)}
@@ -263,7 +447,7 @@ export const Navbar: React.FC = () => {
             )}
           </div>
 
-          {/* Messages with unread badge */}
+          {/* Messages */}
           <button
             onClick={() => navigate('/messages')}
             className="relative p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
@@ -304,6 +488,7 @@ export const Navbar: React.FC = () => {
                 className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-slate-100 py-2 z-50 text-slate-800 animate-in fade-in zoom-in-95 duration-150"
                 onClick={() => setDropdownOpen(false)}
               >
+                {/* User Information */}
                 <div className="px-4 py-2.5 border-b border-slate-100">
                   <p className="font-bold text-xs text-slate-900 truncate">
                     {user?.name || 'Nabiul Hasan Munna'}
@@ -324,33 +509,44 @@ export const Navbar: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Profile Links */}
                 <div className="py-1 text-xs font-semibold text-slate-600">
-                  <Link to="/profile/me" className="flex items-center gap-2.5 px-4 py-2 hover:bg-slate-50 hover:text-blue-600">
+                  <Link
+                    to="/profile/me"
+                    className="flex items-center gap-2.5 px-4 py-2 hover:bg-slate-50 hover:text-blue-600"
+                  >
                     <UserIcon className="w-4 h-4 text-slate-400" />
                     <span>My Profile</span>
                   </Link>
 
                   <Link
-  to="/settings/general"
-  className="flex items-center gap-2.5 px-4 py-2 hover:bg-slate-50 hover:text-blue-600"
->
-  <Settings className="w-4 h-4 text-slate-400" />
-  <span>Settings</span>
-</Link>
+                    to="/settings/general"
+                    className="flex items-center gap-2.5 px-4 py-2 hover:bg-slate-50 hover:text-blue-600"
+                  >
+                    <Settings className="w-4 h-4 text-slate-400" />
+                    <span>Settings</span>
+                  </Link>
 
-                  <Link to="/saved" className="flex items-center gap-2.5 px-4 py-2 hover:bg-slate-50 hover:text-blue-600">
+                  <Link
+                    to="/saved"
+                    className="flex items-center gap-2.5 px-4 py-2 hover:bg-slate-50 hover:text-blue-600"
+                  >
                     <Bookmark className="w-4 h-4 text-slate-400" />
                     <span>Saved Resources</span>
                   </Link>
 
                   {isAdmin && (
-                    <Link to="/admin" className="flex items-center gap-2.5 px-4 py-2 hover:bg-blue-50 hover:text-blue-700 text-blue-600 font-bold">
+                    <Link
+                      to="/admin"
+                      className="flex items-center gap-2.5 px-4 py-2 hover:bg-blue-50 hover:text-blue-700 text-blue-600 font-bold"
+                    >
                       <Shield className="w-4 h-4 text-blue-600" />
                       <span>Admin Dashboard</span>
                     </Link>
                   )}
                 </div>
 
+                {/* Logout */}
                 <div className="pt-1 border-t border-slate-100">
                   <button
                     onClick={logout}
@@ -368,4 +564,3 @@ export const Navbar: React.FC = () => {
     </header>
   );
 };
-

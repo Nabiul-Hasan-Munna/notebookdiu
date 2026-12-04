@@ -1,5 +1,7 @@
 ﻿
+import { randomUUID } from "node:crypto";
 import { Router } from 'express';
+
 import { query, asyncRoute, pool, awardKnowledgePoints } from "../db/index.js";
 import { canAccessPost } from "../middleware/postAccess.js";
 import { verifyToken, optionalAuth } from '../middleware/auth.js';
@@ -77,6 +79,7 @@ async function getAttachments(postIds) {
 function formatPost(row, attachments = []) {
   return {
     id: row.id,
+    status: row.status || "PUBLISHED",
     type: row.type,
     title: row.title,
     content: row.content,
@@ -90,25 +93,52 @@ function formatPost(row, attachments = []) {
       id: row.author_id,
       name: row.author_name,
       meta: `${row.author_department} • Batch ${row.author_batch}`,
-      avatar: row.author_avatar
+      avatar: row.author_avatar,
     },
     course: row.course_code
       ? { code: row.course_code, name: row.course_name }
       : null,
     attachments,
-    attachment: attachments[0] || null
+    moderation: {
+      aiDecision: row.ai_decision || null,
+      riskLevel: row.ai_risk_level || null,
+      confidence: row.ai_confidence != null ? Number(row.ai_confidence) : null,
+      reasons: (() => {
+        try {
+          return JSON.parse(row.ai_reasons || "[]");
+        } catch {
+          return [];
+        }
+      })(),
+      reviewStatus: row.review_status || null,
+      reviewNotes: row.review_notes || null,
+      reviewedAt: row.reviewed_at || null,
+    },
+    attachment: attachments[0] || null,
   };
 }
 
 // GET /api/posts - Browse Feed
-router.get('/', optionalAuth, asyncRoute(async (req, res) => {
-  const { course, type, search } = req.query;
-  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
-  const currentUserId = req.user ? req.user.id : 0;
+router.get(
+  "/",
+  optionalAuth,
+  asyncRoute(async (req, res) => {
+    const { course, type, search } = req.query;
+    const limit = Math.min(
+      Math.max(parseInt(req.query.limit, 10) || 50, 1),
+      100,
+    );
+    const currentUserId = req.user ? req.user.id : 0;
 
-  let sql = `
+    let sql = `
     SELECT
-      p.id, p.type, p.title, p.content, p.tags,
+      p.id, p.type, p.title, p.content, p.tags,q.ai_decision,
+q.risk_level AS ai_risk_level,
+q.confidence AS ai_confidence,
+q.ai_reasons,
+q.review_status,
+q.review_notes,
+q.reviewed_at,
       p.helpful_count, p.comments_count, p.created_at,
       u.id AS author_id, u.name AS author_name,
       u.department AS author_department, u.batch AS author_batch,
@@ -125,56 +155,79 @@ router.get('/', optionalAuth, asyncRoute(async (req, res) => {
     FROM posts p
     JOIN users u ON p.author_id = u.id
     LEFT JOIN courses c ON p.course_id = c.id
+    LEFT JOIN post_moderation_queue q ON q.post_id = p.id
     WHERE p.status = 'PUBLISHED'
   `;
 
-  const params = [currentUserId, currentUserId];
+    const params = [currentUserId, currentUserId];
 
     if (course) {
-    sql += ` AND c.code = ? AND p.course_id IS NOT NULL`;
-    params.push(course);
+      sql += ` AND c.code = ? AND p.course_id IS NOT NULL`;
+      params.push(course);
 
-    if (!["ADMIN", "SUPER_ADMIN"].includes(req.user?.role)) {
-      if (!req.user) {
-        return res.status(401).json({ error: "Authentication required." });
-      }
+      if (!["ADMIN", "SUPER_ADMIN"].includes(req.user?.role)) {
+        if (!req.user) {
+          return res.status(401).json({ error: "Authentication required." });
+        }
 
-      sql += ` AND EXISTS (
+        sql += ` AND EXISTS (
         SELECT 1
         FROM course_enrollments ce
         WHERE ce.course_id = p.course_id
           AND ce.user_id = ?
       )`;
-      params.push(req.user.id);
+        params.push(req.user.id);
+      }
+    } else {
+      sql += ` AND p.course_id IS NULL`;
     }
-  } else {
-    sql += ` AND p.course_id IS NULL`;
-  }
 
-  if (type && type !== 'all') {
-    sql += ` AND LOWER(p.type) = LOWER(?)`;
-    params.push(type);
-  }
+    if (type && type !== "all") {
+      sql += ` AND LOWER(p.type) = LOWER(?)`;
+      params.push(type);
+    }
 
-  if (search) {
-    sql += ` AND (p.title LIKE ? OR p.content LIKE ? OR p.tags LIKE ?)`;
-    const pattern = `%${search}%`;
-    params.push(pattern, pattern, pattern);
-  }
+    // Global Post Search
+    if (search !== undefined) {
+      const searchTerm = String(search).trim();
 
-  sql += ` ORDER BY p.created_at DESC LIMIT ?`;
-  params.push(limit);
+      if (searchTerm.length < 2) {
+        return res.json({ posts: [] });
+      }
 
-  const rows = await query.all(sql, ...params);
+      if (searchTerm.length > 50) {
+        return res.status(400).json({
+          error: "Search query is too long.",
+        });
+      }
 
-  const attachmentMap = await getAttachments(rows.map(row => row.id));
+      sql += `
+    AND (
+      p.title LIKE ?
+      OR p.content LIKE ?
+      OR p.tags LIKE ?
+    )
+  `;
 
-  const posts = rows.map(row =>
-    formatPost(row, attachmentMap.get(row.id) || [])
-  );
+      const pattern = `%${searchTerm}%`;
 
-  res.json({ posts });
-}));
+      params.push(pattern, pattern, pattern);
+    }
+
+    sql += ` ORDER BY p.created_at DESC LIMIT ?`;
+    params.push(limit);
+
+    const rows = await query.all(sql, ...params);
+
+    const attachmentMap = await getAttachments(rows.map((row) => row.id));
+
+    const posts = rows.map((row) =>
+      formatPost(row, attachmentMap.get(row.id) || []),
+    );
+
+    res.json({ posts });
+  }),
+);
 
 // GET /api/posts/attachments/:id/download
 // Authenticated attachment download
@@ -364,7 +417,14 @@ router.get('/:id', optionalAuth, asyncRoute(async (req, res) => {
 
   const sql = `
     SELECT
-      p.id, p.type, p.title, p.content, p.tags,
+  p.id, p.status, p.type, p.title, p.content, p.tags,
+      q.ai_decision,
+q.risk_level AS ai_risk_level,
+q.confidence AS ai_confidence,
+q.ai_reasons,
+q.review_status,
+q.review_notes,
+q.reviewed_at,
       p.helpful_count, p.comments_count, p.created_at,
       u.id AS author_id, u.name AS author_name,
       u.department AS author_department, u.batch AS author_batch,
@@ -381,30 +441,30 @@ router.get('/:id', optionalAuth, asyncRoute(async (req, res) => {
     FROM posts p
     JOIN users u ON p.author_id = u.id
     LEFT JOIN courses c ON p.course_id = c.id
+    LEFT JOIN post_moderation_queue q ON q.post_id = p.id
     WHERE p.id = ?
   `;
 
-  const row = await query.get(
-    sql,
-    currentUserId,
-    currentUserId,
-    req.params.id
-  );
+  const row = await query.get(sql, currentUserId, currentUserId, req.params.id);
 
   if (!row) {
-    return res.status(404).json({ error: 'Post not found.' });
+    return res.status(404).json({ error: "Post not found." });
   }
 
-    // Prevent unauthorized access to private course posts
+  // Prevent unauthorized access to private course posts
+  // Protect private and moderation-related posts.
   if (!(await canAccessPost(req.user, row.id))) {
-    return res.status(403).json({ error: 'Access denied.' });
+    return res.status(403).json({
+      error: "This post is not publicly accessible.",
+    });
   }
 
   const attachmentMap = await getAttachments([row.id]);
   const post = formatPost(row, attachmentMap.get(row.id) || []);
 
   res.json({ post });
-}));
+})
+);
 
 // POST /api/posts - Create Post with Multiple Attachments
 router.post(
@@ -515,6 +575,50 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
 
       postId = insertPost.lastInsertRowid;
 
+      // Notify post owner about the initial AI moderation decision.
+      const notificationConfig = {
+        AUTO_PUBLISH: {
+          type: "POST_PUBLISHED",
+          message: "Your post has been approved by AI and published.",
+          eventKey: `post:${postId}:ai-approved`,
+        },
+
+        HUMAN_REVIEW: {
+          type: "POST_REVIEW",
+          message: "Your post is awaiting moderator review.",
+          eventKey: `post:${postId}:ai-review`,
+        },
+
+        REJECT_RECOMMENDED: {
+          type: "POST_SUBMITTED",
+          message:
+            "AI has flagged your post. A moderator will make the final decision.",
+          eventKey: `post:${postId}:ai-rejection-review`,
+        },
+      };
+
+      const notification =
+        notificationConfig[moderation.decision] ||
+        notificationConfig.HUMAN_REVIEW;
+
+      await query.run(
+        `INSERT IGNORE INTO notifications
+    (user_id, actor_id, post_id, type, message, metadata, event_key)
+   VALUES (?, NULL, ?, ?, ?, ?, ?)`,
+        req.user.id,
+        postId,
+        notification.type,
+        notification.message,
+        JSON.stringify({
+          aiDecision: moderation.decision,
+          riskLevel: moderation.riskLevel,
+          confidence: Math.round((moderation.confidence || 0) * 100),
+          reasons: moderation.reasons || [],
+          model: moderation.model || null,
+        }),
+        notification.eventKey,
+      );
+
       // Save the AI decision and review state.
       const queueResult = await query.run(
         `
@@ -604,32 +708,17 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
 
       // Award publication points only for AI-approved posts.
       // The unique event key prevents duplicate rewards after re-moderation.
+      // Award points only when AI approves the post.
+      // The helper handles duplicate prevention and balance updates.
       if (moderation.decision === "AUTO_PUBLISH") {
-        const reward = await query.run(
-          `
-    INSERT IGNORE INTO knowledge_points_ledger
-      (user_id, post_id, points, event_type, event_key, description)
-    VALUES (?, ?, 10, 'POST_PUBLISHED', ?, ?)
-    `,
-          req.user.id,
+        await awardKnowledgePoints({
+          userId: req.user.id,
           postId,
-          `post:${postId}:published`,
-          "Post published after AI moderation",
-        );
-
-        if (reward.affectedRows === 1) {
-          // Award publication points only when AI approves the post.
-          if (moderation.decision === "AUTO_PUBLISH") {
-            await awardKnowledgePoints({
-              userId: req.user.id,
-              postId,
-              points: 10,
-              eventType: "POST_PUBLISHED",
-              eventKey: `post:${postId}:published`,
-              description: "Post published after AI moderation",
-            });
-          }
-        }
+          points: 10,
+          eventType: "POST_PUBLISHED",
+          eventKey: `post:${postId}:published`,
+          description: "Post published after AI moderation",
+        });
       }
 
       res.status(201).json({
@@ -637,9 +726,19 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
           postStatus === "PUBLISHED"
             ? "Post published successfully!"
             : "Post submitted successfully and is awaiting moderator review.",
+
         postId,
         status: postStatus,
-        moderationDecision: moderation.decision,
+
+        moderation: {
+          decision: moderation.decision,
+          riskLevel: moderation.riskLevel,
+          confidence: moderation.confidence,
+          reasons: moderation.reasons,
+          model: moderation.model,
+          checked: moderation.checked,
+        },
+
         attachmentCount: files.length,
       });
     } catch (error) {
@@ -864,18 +963,19 @@ router.put(
 
       // Load existing attachments as well as new uploads.
       const [existingAttachments] = await connection.execute(
-        `SELECT file_name, file_type
+        `SELECT file_name, file_type, file_url
          FROM attachments
          WHERE post_id = ?`,
         [postId]
       );
 
       const moderationFiles = [
-        ...existingAttachments.map(file => ({
+        ...existingAttachments.map((file) => ({
           originalname: file.file_name,
-          mimetype: file.file_type
+          mimetype: file.file_type,
+          path: join(UPLOAD_DIR, basename(file.file_url || "")),
         })),
-        ...files
+        ...files,
       ];
 
       // Run Groq AI moderation again after every edit.
@@ -1083,18 +1183,23 @@ router.put(
 
 // POST /api/posts/:id/helpful - Toggle Helpful Upvote
 
+
 // POST /api/posts/:id/helpful - Toggle Helpful Upvote
 router.post('/:id/helpful', verifyToken, asyncRoute(async (req, res) => {
   const postId = Number(req.params.id);
-  const userId = req.user.id;
+  const userId = Number(req.user.id);
+
+  if (!Number.isInteger(postId) || postId <= 0) {
+    return res.status(400).json({ error: "Invalid post ID." });
+  }
 
   const post = await query.get(
-    'SELECT id, author_id FROM posts WHERE id = ?',
+    "SELECT id, author_id FROM posts WHERE id = ?",
     postId
   );
 
   if (!post) {
-    return res.status(404).json({ error: 'Post not found.' });
+    return res.status(404).json({ error: "Post not found." });
   }
 
   if (!(await canAccessPost(req.user, postId))) {
@@ -1103,83 +1208,187 @@ router.post('/:id/helpful', verifyToken, asyncRoute(async (req, res) => {
     });
   }
 
-  const existing = await query.get(
-    'SELECT 1 FROM post_likes WHERE user_id = ? AND post_id = ?',
-    userId,
-    postId
-  );
+  const connection = await pool.getConnection();
 
-  // Remove helpful reaction.
-  if (existing) {
-    await query.run(
-      'DELETE FROM post_likes WHERE user_id = ? AND post_id = ?',
-      userId,
-      postId
+  try {
+    await connection.beginTransaction();
+
+    // Lock the post to prevent concurrent Helpful updates.
+    const [postRows] = await connection.execute(
+      "SELECT id, author_id FROM posts WHERE id = ? FOR UPDATE",
+      [postId]
     );
 
-    await query.run(
-      'UPDATE posts SET helpful_count = GREATEST(0, helpful_count - 1) WHERE id = ?',
-      postId
+    if (!postRows.length) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Post not found." });
+    }
+
+    const lockedPost = postRows[0];
+    const authorId = Number(lockedPost.author_id);
+
+    const [existingRows] = await connection.execute(
+      `SELECT user_id
+       FROM post_likes
+       WHERE user_id = ? AND post_id = ?
+       FOR UPDATE`,
+      [userId, postId]
     );
 
-    await query.run(`
-      UPDATE users
-      SET knowledge_points = GREATEST(0, knowledge_points - 5)
-      WHERE id = ?
-    `, post.author_id);
+    // --------------------------------------------------
+    // REMOVE HELPFUL
+    // --------------------------------------------------
+    if (existingRows.length > 0) {
+      await connection.execute(
+        "DELETE FROM post_likes WHERE user_id = ? AND post_id = ?",
+        [userId, postId]
+      );
 
-    const updated = await query.get(
-      'SELECT helpful_count FROM posts WHERE id = ?',
-      postId
+      await connection.execute(
+        `UPDATE posts
+         SET helpful_count = GREATEST(0, helpful_count - 1)
+         WHERE id = ?`,
+        [postId]
+      );
+
+      // Find previously awarded Helpful points for this
+      // user/post pair, including legacy event keys.
+      const legacyKey = `helpful:${postId}:${userId}`;
+      const awardPrefix = `${legacyKey}:%`;
+      const reversalPrefix = `helpful-reversal:${postId}:${userId}:%`;
+
+      const [ledgerRows] = await connection.execute(
+        `SELECT COALESCE(SUM(points), 0) AS net_points
+         FROM knowledge_points_ledger
+         WHERE event_type IN ('HELPFUL', 'HELPFUL_REVERSAL')
+           AND (
+             event_key = ?
+             OR event_key LIKE ?
+             OR event_key LIKE ?
+           )`,
+        [legacyKey, awardPrefix, reversalPrefix]
+      );
+
+      const netPoints = Number(ledgerRows[0].net_points || 0);
+
+      // Reverse only points that were actually awarded.
+      // Self-reactions never receive a reward.
+      if (authorId !== userId && netPoints > 0) {
+        const reversalPoints = -netPoints;
+
+        const reversalKey =
+          `helpful-reversal:${postId}:${userId}:${randomUUID()}`;
+
+        const [ledgerResult] = await connection.execute(
+          `INSERT IGNORE INTO knowledge_points_ledger
+            (user_id, post_id, points, event_type, event_key, description)
+           VALUES (?, ?, ?, 'HELPFUL_REVERSAL', ?, ?)`,
+          [
+            authorId,
+            postId,
+            reversalPoints,
+            reversalKey,
+            "Helpful reaction removed; reward reversed",
+          ]
+        );
+
+        if (ledgerResult.affectedRows === 1) {
+          await connection.execute(
+            `UPDATE users
+             SET knowledge_points = knowledge_points + ?
+             WHERE id = ?`,
+            [reversalPoints, authorId]
+          );
+        }
+      }
+
+      const [updatedRows] = await connection.execute(
+        "SELECT helpful_count FROM posts WHERE id = ?",
+        [postId]
+      );
+
+      await connection.commit();
+
+      return res.json({
+        hasLiked: false,
+        helpfulCount: updatedRows[0].helpful_count,
+      });
+    }
+
+    // --------------------------------------------------
+    // ADD HELPFUL
+    // --------------------------------------------------
+    await connection.execute(
+      "INSERT INTO post_likes (user_id, post_id) VALUES (?, ?)",
+      [userId, postId]
     );
+
+    await connection.execute(
+      `UPDATE posts
+       SET helpful_count = helpful_count + 1
+       WHERE id = ?`,
+      [postId]
+    );
+
+    // No reward for reacting to your own post.
+    if (authorId !== userId) {
+      const eventKey =
+        `helpful:${postId}:${userId}:${randomUUID()}`;
+
+      const [ledgerResult] = await connection.execute(
+        `INSERT IGNORE INTO knowledge_points_ledger
+          (user_id, post_id, points, event_type, event_key, description)
+         VALUES (?, ?, 5, 'HELPFUL', ?, ?)`,
+        [
+          authorId,
+          postId,
+          eventKey,
+          "Post marked as helpful",
+        ]
+      );
+
+      if (ledgerResult.affectedRows === 1) {
+        await connection.execute(
+          `UPDATE users
+           SET knowledge_points = knowledge_points + 5
+           WHERE id = ?`,
+          [authorId]
+        );
+      }
+
+      await connection.execute(
+        `INSERT INTO notifications
+          (user_id, actor_id, post_id, type, message)
+         VALUES (?, ?, ?, 'HELPFUL', ?)`,
+        [
+          authorId,
+          userId,
+          postId,
+          "marked your post as helpful",
+        ]
+      );
+    }
+
+    const [updatedRows] = await connection.execute(
+      "SELECT helpful_count FROM posts WHERE id = ?",
+      [postId]
+    );
+
+    await connection.commit();
 
     return res.json({
-      hasLiked: false,
-      helpfulCount: updated.helpful_count
+      hasLiked: true,
+      helpfulCount: updatedRows[0].helpful_count,
     });
+
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
   }
-
-  // Add helpful reaction.
-  await query.run(
-    'INSERT INTO post_likes (user_id, post_id) VALUES (?, ?)',
-    userId,
-    postId
-  );
-
-  await query.run(
-    'UPDATE posts SET helpful_count = helpful_count + 1 WHERE id = ?',
-    postId
-  );
-
-  await query.run(
-    'UPDATE users SET knowledge_points = knowledge_points + 5 WHERE id = ?',
-    post.author_id
-  );
-
-  // Notify post owner, excluding self-reactions.
-  if (post.author_id !== userId) {
-    await query.run(`
-      INSERT INTO notifications
-        (user_id, actor_id, post_id, type, message)
-      VALUES (?, ?, ?, 'HELPFUL', ?)
-    `,
-      post.author_id,
-      userId,
-      postId,
-      'marked your post as helpful'
-    );
-  }
-
-  const updated = await query.get(
-    'SELECT helpful_count FROM posts WHERE id = ?',
-    postId
-  );
-
-  res.json({
-    hasLiked: true,
-    helpfulCount: updated.helpful_count
-  });
 }));
+
 
 
 // POST /api/posts/:id/save - Toggle Save Bookmark

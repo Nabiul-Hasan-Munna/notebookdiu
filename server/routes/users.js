@@ -234,6 +234,64 @@ router.post(
   }),
 );
 
+
+
+
+// --------------------------------------------------
+// GLOBAL PEOPLE SEARCH
+// GET /api/users/search?q=keyword
+// --------------------------------------------------
+
+router.get(
+  "/search",
+  verifyToken,
+  asyncRoute(async (req, res) => {
+    const search = String(req.query.q || "").trim();
+
+    if (search.length < 2) {
+      return res.json({ users: [] });
+    }
+
+    if (search.length > 50) {
+      return res.status(400).json({
+        error: "Search query is too long.",
+      });
+    }
+
+    const pattern = `%${search}%`;
+    const viewer = req.user;
+
+    const users = await query.all(
+      `SELECT
+         id,
+         name,
+         department,
+         batch,
+         avatar_url
+       FROM users
+       WHERE (
+         name LIKE ?
+         OR department LIKE ?
+         OR batch LIKE ?
+       )
+       AND (
+         profile_visibility = 'PUBLIC'
+         OR id = ?
+         OR ? IN ('ADMIN', 'SUPER_ADMIN')
+       )
+       ORDER BY name ASC
+       LIMIT 8`,
+      pattern,
+      pattern,
+      pattern,
+      viewer.id,
+      viewer.role
+    );
+
+    res.json({ users });
+  })
+);
+
 // --------------------------------------------------
 // VIEW USER PROFILE
 // GET /api/users/:identifier
@@ -352,16 +410,20 @@ router.get(
      u.batch AS author_batch
    FROM posts p
    JOIN users u ON u.id = p.author_id
+   
+   
    WHERE p.author_id = ?
-   AND p.status = 'PUBLISHED'
-     AND (
-       p.status = 'PUBLISHED'
-       OR (
-         ? = 1
-         AND p.status IN ('PENDING', 'REJECTED')
-       )
-     )
-     AND ${visiblePostCondition}
+AND (
+  p.status = 'PUBLISHED'
+  OR (
+    ? = 1
+    AND p.status IN ('PENDING', 'REJECTED')
+  )
+)
+AND ${visiblePostCondition}
+
+
+
    ORDER BY p.created_at DESC
    LIMIT 50`,
       user.id,

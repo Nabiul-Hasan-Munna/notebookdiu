@@ -85,10 +85,14 @@ useEffect(() => {
   };
 
   const getIcon = (type: Notification['type']) => {
-    if (type === 'COMMENT') return <MessageCircle className="w-5 h-5" />;
-    if (type === 'REPLY') return <CornerDownRight className="w-5 h-5" />;
-    return <ThumbsUp className="w-5 h-5" />;
-  };
+  if (type === 'COMMENT') return <MessageCircle className="w-5 h-5" />;
+  if (type === 'REPLY') return <CornerDownRight className="w-5 h-5" />;
+  if (type === 'POST_SUBMITTED') return <MessageCircle className="w-5 h-5" />;
+  if (type === 'POST_REVIEW') return <MessageCircle className="w-5 h-5" />;
+  if (type === 'POST_PUBLISHED') return <ThumbsUp className="w-5 h-5" />;
+  if (type === 'POST_REJECTED') return <MessageCircle className="w-5 h-5" />;
+  return <ThumbsUp className="w-5 h-5" />;
+};
 
   const getTime = (date: string) => {
     const value = new Date(date);
