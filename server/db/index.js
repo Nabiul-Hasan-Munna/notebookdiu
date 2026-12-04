@@ -98,4 +98,44 @@ export async function initDatabase() {
 export async function closeDatabase() { await pool.end(); }
 export default pool;
 
+
+export async function awardKnowledgePoints({
+  userId,
+  postId,
+  points,
+  eventType,
+  eventKey,
+  description,
+}) {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [result] = await connection.execute(
+      `
+      INSERT IGNORE INTO knowledge_points_ledger
+        (user_id, post_id, points, event_type, event_key, description)
+      VALUES (?, ?, ?, ?, ?, ?)
+      `,
+      [userId, postId, points, eventType, eventKey, description],
+    );
+
+    if (result.affectedRows === 1) {
+      await connection.execute(
+        `UPDATE users SET knowledge_points = knowledge_points + ? WHERE id = ?`,
+        [points, userId],
+      );
+    }
+
+    await connection.commit();
+    return result.affectedRows === 1;
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 export const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);

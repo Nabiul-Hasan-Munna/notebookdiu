@@ -1,6 +1,14 @@
 ﻿import React from 'react';
 import { NavLink, Link, Outlet } from 'react-router-dom';
-import { LayoutDashboard, Users, ShieldAlert, FileText, ArrowLeft, Building2, BookOpen } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Users,
+  ShieldAlert,
+  FileText,
+  ArrowLeft,
+  BookOpen,
+  Scale
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export const AdminLayout: React.FC = () => {
@@ -22,7 +30,7 @@ export const AdminLayout: React.FC = () => {
               UD
             </div>
             <div>
-              <h3 className="font-extrabold text-sm text-white">UniverseDIU</h3>
+              <h3 className="font-extrabold text-sm text-white">DIUNOTEBOOK</h3>
               <span className="text-[10px] text-cyan-400 font-bold tracking-widest uppercase">Admin Portal</span>
             </div>
           </div>
@@ -47,6 +55,11 @@ export const AdminLayout: React.FC = () => {
               <FileText className="w-4 h-4" />
               <span>Security Audit Logs</span>
             </NavLink>
+
+            <NavLink to="/admin/appeals" className={navClass}>
+  <Scale className="w-4 h-4" />
+  <span>Violation Appeals</span>
+</NavLink>
 
             {/* Course link */}
 

@@ -206,10 +206,13 @@ router.post(
       return res.status(401).json({ error: "Invalid university credentials." });
     }
 
-    if (user.status === "SUSPENDED") {
-      return res.status(403).json({
-        error: "Your account is suspended. Contact the DIUNOTEBOOK administrator.",
-      });
+    if (user.status !== "ACTIVE") {
+      const message =
+        user.status === "BANNED"
+          ? "Your account has been banned. Contact the DIUNOTEBOOK administrator."
+          : "Your account is suspended. Contact the DIUNOTEBOOK administrator.";
+
+      return res.status(403).json({ error: message });
     }
 
     if (!bcrypt.compareSync(password, user.password_hash)) {

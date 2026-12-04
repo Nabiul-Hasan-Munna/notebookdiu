@@ -1,4 +1,4 @@
-ï»¿import { Router } from "express";
+import { Router } from "express";
 import { query, asyncRoute } from "../db/index.js";
 import { verifyToken, optionalAuth } from "../middleware/auth.js";
 import { canAccessPost } from "../middleware/postAccess.js";
@@ -45,7 +45,7 @@ router.get(
         author: {
           id: r.author_id,
           name: r.author_name,
-          meta: `${r.author_department} â€¢ Batch ${r.author_batch}`,
+          meta: `${r.author_department} • Batch ${r.author_batch}`,
           avatar: r.author_avatar,
           role: r.author_role,
           isAuthor: Boolean(r.is_post_author),
@@ -98,7 +98,9 @@ router.post(
     }
 
     if (!(await canAccessPost(req.user, postId))) {
-      return res.status(403).json({ error: "You do not have access to this post." });
+      return res
+        .status(403)
+        .json({ error: "You do not have access to this post." });
     }
 
     let recipientId = post.author_id;
@@ -144,10 +146,25 @@ router.post(
     );
 
     // Award knowledge points.
-    await query.run(
-      "UPDATE users SET knowledge_points = knowledge_points + 2 WHERE id = ?",
+    // Award 2 points for this specific comment.
+    const commentReward = await query.run(
+      `
+  INSERT IGNORE INTO knowledge_points_ledger
+    (user_id, post_id, points, event_type, event_key, description)
+  VALUES (?, ?, 2, 'COMMENT', ?, ?)
+  `,
       userId,
+      postId,
+      `comment:${result.lastInsertRowid}`,
+      "Posted a comment",
     );
+
+    if (commentReward.affectedRows === 1) {
+      await query.run(
+        "UPDATE users SET knowledge_points = knowledge_points + 2 WHERE id = ?",
+        userId,
+      );
+    }
 
     // Create notification, excluding the user's own actions.
     if (recipientId !== userId) {
@@ -191,7 +208,7 @@ router.post(
         author: {
           id: newComment.author_id,
           name: newComment.author_name,
-          meta: `${newComment.author_department} â€¢ Batch ${newComment.author_batch}`,
+          meta: `${newComment.author_department} • Batch ${newComment.author_batch}`,
           avatar: newComment.author_avatar,
         },
         replies: [],
@@ -201,6 +218,8 @@ router.post(
 );
 
 export default router;
+
+
 
 
 

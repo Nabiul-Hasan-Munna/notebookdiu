@@ -36,6 +36,16 @@ export const AdminDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const [violationStats, setViolationStats] = useState({
+  total: 0,
+  warnings: 0,
+  strikes: 0,
+  severe: 0,
+  reversed: 0,
+  suspended: 0,
+  banned: 0
+});
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 2500);
@@ -43,13 +53,16 @@ export const AdminDashboardPage: React.FC = () => {
 
   const loadData = async () => {
     try {
-      const [statsData, reportsData] = await Promise.all([
-        api.getAdminStats(),
-        api.getAdminReports()
-      ]);
-      setKpis(statsData.kpis);
-      setChartDataState(statsData.chartData);
-      setReports(reportsData);
+      const [statsData, reportsData, violationData] = await Promise.all([
+  api.getAdminStats(),
+  api.getAdminReports(),
+  api.getAdminViolationStats()
+]);
+
+setKpis(statsData.kpis);
+setChartDataState(statsData.chartData);
+setReports(reportsData);
+setViolationStats(violationData);
     } catch (err) {
       console.error('Failed to load admin stats', err);
     } finally {
@@ -172,6 +185,65 @@ export const AdminDashboardPage: React.FC = () => {
               </span>
             </div>
           </div>
+
+
+
+{/* Violation and Account Security Statistics */}
+<div className="space-y-3">
+  <div>
+    <h3 className="text-sm font-black text-slate-900">
+      Violation & Account Security
+    </h3>
+    <p className="text-xs text-slate-500">
+      User violations and account enforcement overview
+    </p>
+  </div>
+
+  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+    <Link to="/admin/users" className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 transition-colors">
+      <span className="text-[11px] font-bold text-slate-400">Total Violations</span>
+      <h3 className="text-2xl font-black text-slate-900">{violationStats.total}</h3>
+      <span className="text-[10px] text-slate-500 font-semibold">All recorded cases</span>
+    </Link>
+
+    <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm">
+      <span className="text-[11px] font-bold text-amber-600">Warnings</span>
+      <h3 className="text-2xl font-black text-amber-700">{violationStats.warnings}</h3>
+      <span className="text-[10px] text-slate-500 font-semibold">Active warnings</span>
+    </div>
+
+    <div className="bg-white p-4 rounded-2xl border border-orange-200 shadow-sm">
+      <span className="text-[11px] font-bold text-orange-600">Strikes</span>
+      <h3 className="text-2xl font-black text-orange-700">{violationStats.strikes}</h3>
+      <span className="text-[10px] text-slate-500 font-semibold">Active strikes</span>
+    </div>
+
+    <div className="bg-white p-4 rounded-2xl border border-rose-200 shadow-sm">
+      <span className="text-[11px] font-bold text-rose-600">Severe Violations</span>
+      <h3 className="text-2xl font-black text-rose-700">{violationStats.severe}</h3>
+      <span className="text-[10px] text-slate-500 font-semibold">Active severe cases</span>
+    </div>
+
+    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+      <span className="text-[11px] font-bold text-slate-400">Reversed</span>
+      <h3 className="text-2xl font-black text-slate-700">{violationStats.reversed}</h3>
+      <span className="text-[10px] text-slate-500 font-semibold">Reversed violations</span>
+    </div>
+
+    <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm">
+      <span className="text-[11px] font-bold text-amber-600">Suspended Users</span>
+      <h3 className="text-2xl font-black text-amber-700">{violationStats.suspended}</h3>
+      <span className="text-[10px] text-slate-500 font-semibold">Currently suspended</span>
+    </div>
+
+    <div className="bg-white p-4 rounded-2xl border border-rose-200 shadow-sm">
+      <span className="text-[11px] font-bold text-rose-600">Banned Users</span>
+      <h3 className="text-2xl font-black text-rose-700">{violationStats.banned}</h3>
+      <span className="text-[10px] text-slate-500 font-semibold">Currently banned</span>
+    </div>
+  </div>
+</div>
+
 
           {/* Analytics Chart & Moderation Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

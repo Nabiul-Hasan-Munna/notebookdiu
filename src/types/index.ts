@@ -128,3 +128,78 @@ export interface AuditLog {
   created_at: string;
 }
 
+
+// ============================================
+// AI CONTENT MODERATION
+// ============================================
+
+export type ModerationDecision =
+  | 'AUTO_PUBLISH'
+  | 'NEEDS_REVIEW'
+  | 'AI_REJECT';
+
+export type ModerationRisk =
+  | 'LOW'
+  | 'MEDIUM'
+  | 'HIGH'
+  | 'CRITICAL';
+
+export type ModerationReviewStatus =
+  | 'PENDING'
+  | 'IN_REVIEW'
+  | 'APPROVED'
+  | 'REJECTED';
+
+
+
+export interface ModerationAttachment {
+  id: number;
+  name: string;
+  size: number;
+  type: string | null;
+  previewUrl: string;
+  downloadUrl: string;
+}  
+
+export interface ModerationQueueItem {
+  queue_id: number;
+  post_id: number;
+
+  ai_decision: ModerationDecision;
+  risk_level: ModerationRisk;
+  confidence: number;
+  ai_reasons: string[] | string | null;
+  ai_model: string | null;
+  ai_checked_at: string | null;
+  attachments: ModerationAttachment[];
+
+  review_status: ModerationReviewStatus;
+  queued_at: string;
+
+  author_id: number;
+  author_name: string;
+  author_email: string;
+  author_student_id: string | null;
+
+  type: string;
+  title: string;
+  content: string;
+  tags: string[] | string | null;
+
+  post_status: string;
+  post_created_at: string;
+}
+
+export interface ModerationQueueResponse {
+  count: number;
+  posts: ModerationQueueItem[];
+}
+
+export interface ModerationActionResponse {
+  success: boolean;
+  message: string;
+  postId: number;
+  status: string;
+  reviewStatus: ModerationReviewStatus;
+  pointsAwarded: number;
+}

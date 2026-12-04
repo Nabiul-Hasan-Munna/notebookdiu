@@ -334,28 +334,38 @@ router.get(
 
     const userPosts = await query.all(
       `SELECT
-         p.id,
-         p.type,
-         p.title,
-         p.content,
-         p.tags,
-         p.helpful_count,
-         p.comments_count,
-         p.created_at,
-         p.author_id,
-         p.author_id AS authorId,
-         p.author_id AS author_id,
-         u.name AS author_name,
-         u.avatar_url AS author_avatar,
-         u.department AS author_department,
-         u.batch AS author_batch
-       FROM posts p
-       JOIN users u ON u.id = p.author_id
-       WHERE p.author_id = ?
-         AND ${visiblePostCondition}
-       ORDER BY p.created_at DESC
-       LIMIT 50`,
+     p.id,
+     p.type,
+     p.title,
+     p.content,
+     p.tags,
+     p.helpful_count,
+     p.comments_count,
+     p.created_at,
+     p.author_id,
+     p.author_id AS authorId,
+     p.author_id AS author_id,
+     p.status,
+     u.name AS author_name,
+     u.avatar_url AS author_avatar,
+     u.department AS author_department,
+     u.batch AS author_batch
+   FROM posts p
+   JOIN users u ON u.id = p.author_id
+   WHERE p.author_id = ?
+   AND p.status = 'PUBLISHED'
+     AND (
+       p.status = 'PUBLISHED'
+       OR (
+         ? = 1
+         AND p.status IN ('PENDING', 'REJECTED')
+       )
+     )
+     AND ${visiblePostCondition}
+   ORDER BY p.created_at DESC
+   LIMIT 50`,
       user.id,
+      isOwner ? 1 : 0,
       ...visibilityParams,
     );
 
@@ -415,5 +425,116 @@ router.get(
     });
   }),
 );
+
+
+
+// ============================================
+// STUDENT VIOLATION APPEALS
+// ============================================
+
+// ============================================
+// STUDENT VIOLATION APPEALS
+// ============================================
+
+// GET /api/users/me/violations
+router.get(
+  "/me/violations",
+  verifyToken,
+  asyncRoute(async (req, res) => {
+    const violations = await query.all(
+      `SELECT
+         v.id, v.post_id, v.violation_type, v.severity,
+         v.reason, v.status, v.created_at,
+         p.title AS post_title,
+         a.id AS appeal_id,
+         a.status AS appeal_status,
+         a.appeal_reason,
+         a.reviewer_note,
+         a.created_at AS appeal_created_at
+       FROM user_violations v
+       LEFT JOIN posts p ON p.id = v.post_id
+       LEFT JOIN violation_appeals a ON a.violation_id = v.id
+       WHERE v.user_id = ?
+       ORDER BY v.created_at DESC`,
+      req.user.id
+    );
+
+    res.json(violations);
+  })
+);
+
+// POST /api/users/me/violations/:id/appeal
+router.post(
+  "/me/violations/:id/appeal",
+  verifyToken,
+  asyncRoute(async (req, res) => {
+    const violationId = Number(req.params.id);
+    const appealReason = String(req.body.appeal_reason || "").trim();
+    const evidence = req.body.evidence
+      ? String(req.body.evidence).trim()
+      : null;
+
+    if (!Number.isInteger(violationId) || violationId <= 0) {
+      return res.status(400).json({
+        error: "Invalid violation ID."
+      });
+    }
+
+    if (appealReason.length < 10 || appealReason.length > 3000) {
+      return res.status(400).json({
+        error: "Appeal reason must be between 10 and 3000 characters."
+      });
+    }
+
+    const violation = await query.get(
+      `SELECT id, status
+       FROM user_violations
+       WHERE id = ? AND user_id = ?`,
+      violationId,
+      req.user.id
+    );
+
+    if (!violation) {
+      return res.status(404).json({
+        error: "Violation not found."
+      });
+    }
+
+    if (violation.status !== "ACTIVE") {
+      return res.status(400).json({
+        error: "Only active violations can be appealed."
+      });
+    }
+
+    const existing = await query.get(
+      `SELECT id
+       FROM violation_appeals
+       WHERE violation_id = ?`,
+      violationId
+    );
+
+    if (existing) {
+      return res.status(409).json({
+        error: "An appeal has already been submitted."
+      });
+    }
+
+    await query.run(
+      `INSERT INTO violation_appeals
+       (violation_id, user_id, appeal_reason, evidence)
+       VALUES (?, ?, ?, ?)`,
+      violationId,
+      req.user.id,
+      appealReason,
+      evidence
+    );
+
+    res.status(201).json({
+      success: true,
+      message: "Your appeal has been submitted."
+    });
+  })
+);
+
 
 export default router;

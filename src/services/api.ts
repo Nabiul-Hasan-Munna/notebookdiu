@@ -1,4 +1,14 @@
-import { User, Post, Course, Comment, AdminKPIs, AdminReport, AuditLog } from '../types';
+import {
+  User,
+  Post,
+  Course,
+  Comment,
+  AdminKPIs,
+  AdminReport,
+  AuditLog,
+  ModerationQueueResponse,
+  ModerationActionResponse
+} from '../types';
 
 const API_BASE = '/api';
 
@@ -755,6 +765,58 @@ async getCourseMembers(code: string): Promise<any[]> {
     return data;
   },
 
+
+
+    // AI Moderation Queue
+  async getAdminModerationQueue(): Promise<ModerationQueueResponse> {
+    const res = await fetch(`${API_BASE}/admin/moderation-queue`, {
+      headers: getAuthHeaders()
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to load moderation queue');
+    }
+
+    return data;
+  },
+
+  async getPostAttachmentPreview(attachmentId: number): Promise<Blob> {
+  const res = await fetch(
+    `${API_BASE}/posts/attachments/${attachmentId}/preview`,
+    {
+      headers: getAuthHeaders()
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error('Failed to load attachment preview');
+  }
+
+  return res.blob();
+},
+
+  async reviewModerationPost(
+    postId: number,
+    action: 'APPROVE' | 'REJECT',
+    notes: string = ''
+  ): Promise<ModerationActionResponse> {
+    const res = await fetch(`${API_BASE}/admin/moderation/${postId}`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ action, notes })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to review post');
+    }
+
+    return data;
+  },
+
   async getAdminReports(): Promise<AdminReport[]> {
     const res = await fetch(`${API_BASE}/admin/reports`, {
       headers: getAuthHeaders()
@@ -774,6 +836,89 @@ async getCourseMembers(code: string): Promise<any[]> {
     if (!res.ok) throw new Error(data.error || 'Failed to update report');
     return data;
   },
+
+
+  async getAdminViolations(): Promise<any[]> {
+    const res = await fetch(`${API_BASE}/admin/violations`, {
+      headers: getAuthHeaders()
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to fetch violations');
+    return data;
+  },
+
+  async getUserViolations(userId: number): Promise<any> {
+    const res = await fetch(`${API_BASE}/admin/users/${userId}/violations`, {
+      headers: getAuthHeaders()
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to fetch user violation history');
+    return data;
+  },
+
+  async getAdminViolationStats(): Promise<{
+    total: number;
+    warnings: number;
+    strikes: number;
+    severe: number;
+    reversed: number;
+    suspended: number;
+    banned: number;
+  }> {
+    const res = await fetch(`${API_BASE}/admin/violation-stats`, {
+      headers: getAuthHeaders()
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to fetch violation statistics');
+    return data;
+  },
+
+
+  
+  async getAdminAppeals(): Promise<any[]> {
+    const res = await fetch(`${API_BASE}/admin/appeals`, {
+      headers: getAuthHeaders()
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to fetch appeals');
+    }
+
+    return data;
+  },
+
+  async reviewAdminAppeal(
+    appealId: number,
+    decision: 'APPROVED' | 'REJECTED',
+    reviewer_note: string
+  ): Promise<any> {
+    const res = await fetch(
+      `${API_BASE}/admin/appeals/${appealId}/review`,
+      {
+        method: 'PATCH',
+        headers: {
+          ...getAuthHeaders(),
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          decision,
+          reviewer_note
+        })
+      }
+    );
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to review appeal');
+    }
+
+    return data;
+  },
+
+
 
   async getAdminUsers(params?: { search?: string; role?: string }): Promise<User[]> {
     const query = new URLSearchParams();
@@ -799,16 +944,35 @@ async getCourseMembers(code: string): Promise<any[]> {
     return data;
   },
 
-  async updateUserStatus(userId: number, status: string): Promise<any> {
-    const res = await fetch(`${API_BASE}/admin/users/${userId}/status`, {
-      method: 'PATCH',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ status })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Failed to update user status');
-    return data;
-  },
+ 
+async updateUserStatus(
+  userId: number,
+  status: string,
+  durationDays?: number,
+  reason?: string
+): Promise<any> {
+  const res = await fetch(`${API_BASE}/admin/users/${userId}/status`, {
+    method: 'PATCH',
+    headers: {
+      ...getAuthHeaders(),
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      status,
+      durationDays,
+      reason
+    })
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data.error || 'Failed to update user status');
+  }
+
+  return data;
+},
+
 
     async searchMessageStudents(search: string): Promise<MessageStudent[]> {
     const res = await fetch(

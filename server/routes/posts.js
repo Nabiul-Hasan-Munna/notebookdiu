@@ -1,11 +1,13 @@
 ﻿
 import { Router } from 'express';
-import { query, asyncRoute, pool } from "../db/index.js";
+import { query, asyncRoute, pool, awardKnowledgePoints } from "../db/index.js";
 import { canAccessPost } from "../middleware/postAccess.js";
 import { verifyToken, optionalAuth } from '../middleware/auth.js';
 import { upload, UPLOAD_DIR } from '../middleware/upload.js';
 import { unlink } from 'node:fs/promises';
 import { basename, extname, join } from "node:path";
+
+import { moderatePost } from "../services/moderation.js";
 
 const router = Router();
 
@@ -187,7 +189,14 @@ router.get('/attachments/:id/download', verifyToken, asyncRoute(async (req, res)
       req.params.id,
     );
 
-    if (!access || !(await canAccessPost(req.user, access.post_id))) {
+    const canModerate = ["ADMIN", "SUPER_ADMIN", "MODERATOR"].includes(
+      req.user?.role,
+    );
+
+    if (
+      !access ||
+      (!canModerate && !(await canAccessPost(req.user, access.post_id)))
+    ) {
       return res.status(403).json({ error: "Access denied." });
     }
 
@@ -477,24 +486,82 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
 
       const tagsJson = JSON.stringify(tags);
 
-      const insertPost = await query.run(`
-        INSERT INTO posts
-          (author_id, course_id, type, title, content, tags)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `,
+      // Run moderation before making the post visible.
+      const moderation = await moderatePost({
+        title: title.trim(),
+        content: content.trim(),
+        type,
+        tags,
+        files,
+      });
+
+      const postStatus =
+        moderation.decision === "AUTO_PUBLISH" ? "PUBLISHED" : "PENDING";
+
+      const insertPost = await query.run(
+        `
+  INSERT INTO posts
+    (author_id, course_id, type, title, content, tags, status)
+  VALUES (?, ?, ?, ?, ?, ?, ?)
+`,
         req.user.id,
         courseId,
         type,
         title.trim(),
         content.trim(),
-        tagsJson
+        tagsJson,
+        postStatus,
       );
 
       postId = insertPost.lastInsertRowid;
 
+      // Save the AI decision and review state.
+      const queueResult = await query.run(
+        `
+  INSERT INTO post_moderation_queue
+    (post_id, ai_decision, risk_level, confidence, ai_reasons,
+     ai_model, ai_checked_at, review_status)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+`,
+        postId,
+        moderation.decision,
+        moderation.riskLevel,
+        moderation.confidence,
+        JSON.stringify(moderation.reasons),
+        moderation.model,
+        moderation.checked ? new Date() : null,
+        postStatus === "PUBLISHED" ? "NOT_REQUIRED" : "PENDING",
+      );
+
+      // Record the moderation decision in the audit history.
+      await query.run(
+        `
+  INSERT INTO moderation_audit_logs
+    (post_id, queue_id, actor_type, actor_user_id, action,
+     previous_status, new_status, details)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+`,
+        postId,
+        queueResult.lastInsertRowid,
+        moderation.checked ? "AI" : "SYSTEM",
+        null,
+        moderation.checked
+          ? "AI_MODERATION_DECISION"
+          : "MODERATION_FALLBACK_REVIEW",
+        null,
+        postStatus,
+        JSON.stringify({
+          decision: moderation.decision,
+          riskLevel: moderation.riskLevel,
+          confidence: moderation.confidence,
+          reasons: moderation.reasons,
+        }),
+      );
+
       // Insert all uploaded files.
       for (const file of files) {
-        await query.run(`
+        await query.run(
+          `
           INSERT INTO attachments
             (post_id, file_name, file_size, file_type, file_url)
           VALUES (?, ?, ?, ?, ?)
@@ -503,7 +570,7 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
           file.originalname,
           formatFileSize(file.size),
           file.mimetype,
-          file.filename
+          file.filename,
         );
       }
 
@@ -511,7 +578,7 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
       if (files.length === 0 && req.body.attachment) {
         let attachment = req.body.attachment;
 
-        if (typeof attachment === 'string') {
+        if (typeof attachment === "string") {
           try {
             attachment = JSON.parse(attachment);
           } catch {
@@ -520,29 +587,60 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
         }
 
         if (attachment?.name) {
-          await query.run(`
+          await query.run(
+            `
             INSERT INTO attachments
               (post_id, file_name, file_size, file_type, file_url)
             VALUES (?, ?, ?, ?, ?)
           `,
             postId,
             attachment.name,
-            attachment.size || '1.0 MB',
-            attachment.type || 'PDF',
-            attachment.url || ''
+            attachment.size || "1.0 MB",
+            attachment.type || "PDF",
+            attachment.url || "",
           );
         }
       }
 
-      await query.run(
-        'UPDATE users SET knowledge_points = knowledge_points + 10 WHERE id = ?',
-        req.user.id
-      );
+      // Award publication points only for AI-approved posts.
+      // The unique event key prevents duplicate rewards after re-moderation.
+      if (moderation.decision === "AUTO_PUBLISH") {
+        const reward = await query.run(
+          `
+    INSERT IGNORE INTO knowledge_points_ledger
+      (user_id, post_id, points, event_type, event_key, description)
+    VALUES (?, ?, 10, 'POST_PUBLISHED', ?, ?)
+    `,
+          req.user.id,
+          postId,
+          `post:${postId}:published`,
+          "Post published after AI moderation",
+        );
+
+        if (reward.affectedRows === 1) {
+          // Award publication points only when AI approves the post.
+          if (moderation.decision === "AUTO_PUBLISH") {
+            await awardKnowledgePoints({
+              userId: req.user.id,
+              postId,
+              points: 10,
+              eventType: "POST_PUBLISHED",
+              eventKey: `post:${postId}:published`,
+              description: "Post published after AI moderation",
+            });
+          }
+        }
+      }
 
       res.status(201).json({
-        message: 'Post published successfully!',
+        message:
+          postStatus === "PUBLISHED"
+            ? "Post published successfully!"
+            : "Post submitted successfully and is awaiting moderator review.",
         postId,
-        attachmentCount: files.length
+        status: postStatus,
+        moderationDecision: moderation.decision,
+        attachmentCount: files.length,
       });
     } catch (error) {
       // Remove uploaded files if post creation fails.
@@ -626,7 +724,8 @@ router.delete('/:id', verifyToken, asyncRoute(async (req, res) => {
 }));
 
 
-// PUT /api/posts/:id - Edit Existing Post
+
+// PUT /api/posts/:id - Edit Existing Post with AI Moderation
 router.put(
   '/:id',
   verifyToken,
@@ -677,35 +776,39 @@ router.put(
       await connection.beginTransaction();
 
       const [posts] = await connection.execute(
-        "SELECT id, author_id, course_id FROM posts WHERE id = ? FOR UPDATE",
-        [postId],
+        `SELECT id, author_id, course_id, status
+         FROM posts
+         WHERE id = ?
+         FOR UPDATE`,
+        [postId]
       );
 
       if (!posts.length) {
         await connection.rollback();
         await cleanupFiles();
-        return res.status(404).json({ error: "Post not found." });
+        return res.status(404).json({ error: 'Post not found.' });
       }
 
-      if (Number(posts[0].author_id) !== Number(userId)) {
+      const existingPost = posts[0];
+      const previousStatus = existingPost.status;
+
+      if (Number(existingPost.author_id) !== Number(userId)) {
         await connection.rollback();
         await cleanupFiles();
         return res.status(403).json({
-          error: "You are not allowed to edit this post.",
+          error: 'You are not allowed to edit this post.'
         });
       }
 
       // Verify access to the existing course post.
-      const existingPost = posts[0];
-
       if (existingPost.course_id) {
-        const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(req.user.role);
+        const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(req.user.role);
 
         if (!isAdmin) {
           const [enrollments] = await connection.execute(
             `SELECT id FROM course_enrollments
-       WHERE user_id = ? AND course_id = ?`,
-            [userId, existingPost.course_id],
+             WHERE user_id = ? AND course_id = ?`,
+            [userId, existingPost.course_id]
           );
 
           if (!enrollments.length) {
@@ -713,7 +816,7 @@ router.put(
             await cleanupFiles();
 
             return res.status(403).json({
-              error: "You no longer have access to this course post.",
+              error: 'You no longer have access to this course post.'
             });
           }
         }
@@ -724,8 +827,8 @@ router.put(
 
       if (courseCode?.trim()) {
         const [courses] = await connection.execute(
-          "SELECT id FROM courses WHERE code = ?",
-          [courseCode.trim().toUpperCase()],
+          'SELECT id FROM courses WHERE code = ?',
+          [courseCode.trim().toUpperCase()]
         );
 
         if (!courses.length) {
@@ -733,19 +836,19 @@ router.put(
           await cleanupFiles();
 
           return res.status(404).json({
-            error: "Course not found.",
+            error: 'Course not found.'
           });
         }
 
         courseId = courses[0].id;
 
-        const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(req.user.role);
+        const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(req.user.role);
 
         if (!isAdmin) {
           const [enrollments] = await connection.execute(
             `SELECT id FROM course_enrollments
-       WHERE user_id = ? AND course_id = ?`,
-            [userId, courseId],
+             WHERE user_id = ? AND course_id = ?`,
+            [userId, courseId]
           );
 
           if (!enrollments.length) {
@@ -753,16 +856,57 @@ router.put(
             await cleanupFiles();
 
             return res.status(403).json({
-              error: "You must be enrolled in this course.",
+              error: 'You must be enrolled in this course.'
             });
           }
         }
       }
 
-      // Update post information.
+      // Load existing attachments as well as new uploads.
+      const [existingAttachments] = await connection.execute(
+        `SELECT file_name, file_type
+         FROM attachments
+         WHERE post_id = ?`,
+        [postId]
+      );
+
+      const moderationFiles = [
+        ...existingAttachments.map(file => ({
+          originalname: file.file_name,
+          mimetype: file.file_type
+        })),
+        ...files
+      ];
+
+      // Run Groq AI moderation again after every edit.
+      const moderation = await moderatePost({
+        title: title.trim(),
+        content: content.trim(),
+        type,
+        tags,
+        files: moderationFiles
+      });
+
+      // Only high-confidence, low-risk safe posts can be published.
+      const postStatus =
+        moderation.decision === 'AUTO_PUBLISH'
+          ? 'PUBLISHED'
+          : 'PENDING';
+
+      const reviewStatus =
+        postStatus === 'PUBLISHED'
+          ? 'NOT_REQUIRED'
+          : 'PENDING';
+
+      // Update post information and moderation-controlled status.
       await connection.execute(
         `UPDATE posts
-         SET title = ?, content = ?, type = ?, course_id = ?, tags = ?
+         SET title = ?,
+             content = ?,
+             type = ?,
+             course_id = ?,
+             tags = ?,
+             status = ?
          WHERE id = ? AND author_id = ?`,
         [
           title.trim(),
@@ -770,13 +914,13 @@ router.put(
           type,
           courseId,
           JSON.stringify(tags),
+          postStatus,
           postId,
-          userId,
-        ],
+          userId
+        ]
       );
 
       // Add newly uploaded attachments.
-      // Existing attachments remain untouched.
       for (const file of files) {
         await connection.execute(
           `INSERT INTO attachments
@@ -787,18 +931,140 @@ router.put(
             file.originalname,
             formatFileSize(file.size),
             file.mimetype,
-            file.filename,
-          ],
+            file.filename
+          ]
         );
       }
 
+      // Insert or update the existing moderation queue entry.
+      await connection.execute(
+        `INSERT INTO post_moderation_queue (
+          post_id,
+          ai_decision,
+          risk_level,
+          confidence,
+          ai_reasons,
+          ai_model,
+          ai_checked_at,
+          review_status,
+          assigned_to,
+          reviewed_by,
+          reviewed_at,
+          review_notes
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)
+        ON DUPLICATE KEY UPDATE
+          ai_decision = VALUES(ai_decision),
+          risk_level = VALUES(risk_level),
+          confidence = VALUES(confidence),
+          ai_reasons = VALUES(ai_reasons),
+          ai_model = VALUES(ai_model),
+          ai_checked_at = VALUES(ai_checked_at),
+          review_status = VALUES(review_status),
+          assigned_to = NULL,
+          reviewed_by = NULL,
+          reviewed_at = NULL,
+          review_notes = NULL`,
+        [
+          postId,
+          moderation.decision,
+          moderation.riskLevel,
+          moderation.confidence,
+          JSON.stringify(moderation.reasons || []),
+          moderation.model,
+          moderation.checked ? new Date() : null,
+          reviewStatus
+        ]
+      );
+
+      // Get the queue ID for audit history.
+      const [queueRows] = await connection.execute(
+        `SELECT id
+         FROM post_moderation_queue
+         WHERE post_id = ?`,
+        [postId]
+      );
+
+      const queueId = queueRows[0]?.id || null;
+
+      // Record the AI decision or fail-safe fallback.
+      await connection.execute(
+        `INSERT INTO moderation_audit_logs (
+          post_id,
+          queue_id,
+          actor_type,
+          actor_user_id,
+          action,
+          previous_status,
+          new_status,
+          details
+        )
+        VALUES (?, ?, ?, NULL, ?, ?, ?, ?)`,
+        [
+          postId,
+          queueId,
+          moderation.checked ? 'AI' : 'SYSTEM',
+          moderation.checked
+            ? 'AI_REMODERATION_AFTER_EDIT'
+            : 'AI_REMODERATION_FALLBACK',
+          previousStatus,
+          postStatus,
+          JSON.stringify({
+            decision: moderation.decision,
+            riskLevel: moderation.riskLevel,
+            confidence: moderation.confidence,
+            reasons: moderation.reasons || [],
+            model: moderation.model,
+            checked: moderation.checked
+          })
+        ]
+      );
+
+      // Record that the owner edited the post.
+      await connection.execute(
+        `INSERT INTO moderation_audit_logs (
+          post_id,
+          queue_id,
+          actor_type,
+          actor_user_id,
+          action,
+          previous_status,
+          new_status,
+          details
+        )
+        VALUES (?, ?, 'USER', ?, 'POST_EDITED', ?, ?, ?)`,
+        [
+          postId,
+          queueId,
+          userId,
+          previousStatus,
+          postStatus,
+          JSON.stringify({
+            attachmentCount: files.length,
+            reModerated: true
+          })
+        ]
+      );
+
       await connection.commit();
 
-      res.json({
-        message: "Post updated successfully!",
+      return res.json({
+        message: postStatus === 'PUBLISHED'
+          ? 'Post updated and approved by AI moderation.'
+          : 'Post updated and sent for moderator review.',
         postId,
-        attachmentCount: files.length,
+        status: postStatus,
+        moderation: {
+          decision: moderation.decision,
+          riskLevel: moderation.riskLevel,
+          confidence: moderation.confidence,
+          reasons: moderation.reasons,
+          model: moderation.model,
+          checked: moderation.checked
+        },
+        attachmentCount: files.length
       });
+
     } catch (error) {
       if (connection) {
         await connection.rollback().catch(() => {});

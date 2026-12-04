@@ -15,6 +15,7 @@ import { LandingLoginPage } from './pages/LandingLoginPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomeFeedPage } from './pages/HomeFeedPage';
 import { PostComposerPage } from './pages/PostComposerPage';
+import { AdminAppealsPage } from './pages/admin/AdminAppealsPage';
 import { AdminCoursesPage } from './pages/admin/AdminCoursesPage';
 import { PostDetailPage } from './pages/PostDetailPage';
 import { SearchExplorePage } from './pages/SearchExplorePage';
@@ -136,6 +137,7 @@ export const App: React.FC = () => {
           <Route path="users" element={<AdminUsersPage />} />
           <Route path="courses" element={<AdminCoursesPage />} />
           <Route path="moderation" element={<AdminModerationPage />} />
+          <Route path="appeals" element={<AdminAppealsPage />} />
           <Route path="audit" element={<AdminAuditPage />} />
         </Route>
       </Route>

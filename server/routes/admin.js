@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { query, asyncRoute } from '../db/index.js';
+import { query, asyncRoute, pool } from "../db/index.js";
 import { verifyToken, requireRole } from '../middleware/auth.js';
 import { logAudit } from '../middleware/audit.js';
 
@@ -8,6 +8,456 @@ const router = Router();
 // Protect all admin routes
 router.use(verifyToken);
 router.use(requireRole(['ADMIN', 'SUPER_ADMIN', 'MODERATOR']));
+
+
+// ============================================
+// POST MODERATION QUEUE
+// ============================================
+
+// GET /api/admin/moderation-queue
+// View all posts waiting for human moderation.
+router.get(
+  "/moderation-queue",
+  asyncRoute(async (req, res) => {
+    const posts = await query.all(`
+    SELECT
+      q.id AS queue_id,
+      q.post_id,
+      q.ai_decision,
+      q.risk_level,
+      q.confidence,
+      q.ai_reasons,
+      q.ai_model,
+      q.ai_checked_at,
+      q.review_status,
+      q.created_at AS queued_at,
+      p.author_id,
+      p.type,
+      p.title,
+      p.content,
+      p.tags,
+      p.status AS post_status,
+      p.created_at AS post_created_at,
+      u.name AS author_name,
+      u.email AS author_email,
+      u.student_id AS author_student_id
+    FROM post_moderation_queue q
+    INNER JOIN posts p ON p.id = q.post_id
+    INNER JOIN users u ON u.id = p.author_id
+    WHERE q.review_status IN ('PENDING', 'IN_REVIEW')
+      AND p.status IN ('PENDING', 'UNDER_REVIEW')
+    ORDER BY
+      CASE q.risk_level
+        WHEN 'CRITICAL' THEN 1
+        WHEN 'HIGH' THEN 2
+        WHEN 'MEDIUM' THEN 3
+        ELSE 4
+      END,
+      q.created_at ASC
+  `);
+
+    const postIds = posts.map((post) => post.post_id);
+    let attachments = [];
+
+    if (postIds.length) {
+      const placeholders = postIds.map(() => "?").join(",");
+
+      attachments = await query.all(
+        `SELECT id, post_id, file_name, file_size, file_type
+       FROM attachments
+       WHERE post_id IN (${placeholders})
+       ORDER BY id ASC`,
+        ...postIds,
+      );
+    }
+
+    const attachmentMap = new Map();
+
+    for (const file of attachments) {
+      if (!attachmentMap.has(file.post_id)) {
+        attachmentMap.set(file.post_id, []);
+      }
+
+      attachmentMap.get(file.post_id).push({
+        id: file.id,
+        name: file.file_name,
+        size: file.file_size,
+        type: file.file_type,
+        previewUrl: `/api/posts/attachments/${file.id}/preview`,
+        downloadUrl: `/api/posts/attachments/${file.id}/download`,
+      });
+    }
+
+    const postsWithAttachments = posts.map((post) => ({
+      ...post,
+      attachments: attachmentMap.get(post.post_id) || [],
+    }));
+
+    res.json({
+      count: postsWithAttachments.length,
+      posts: postsWithAttachments,
+    });
+  }),
+);
+
+
+// PATCH /api/admin/moderation/:postId
+// Approve or reject a post after human review.
+router.patch('/moderation/:postId', asyncRoute(async (req, res) => {
+  const postId = Number(req.params.postId);
+  const action = String(req.body.action || '').toUpperCase();
+  const notes = String(req.body.notes || '').trim();
+
+  if (!Number.isInteger(postId) || postId <= 0) {
+    return res.status(400).json({
+      error: 'Invalid post ID.'
+    });
+  }
+
+  if (!['APPROVE', 'REJECT'].includes(action)) {
+    return res.status(400).json({
+      error: 'Action must be APPROVE or REJECT.'
+    });
+  }
+
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    // Lock the moderation record to prevent simultaneous decisions.
+    const [rows] = await connection.execute(
+      `
+      SELECT
+        q.id AS queue_id,
+        q.post_id,
+        q.review_status,
+        p.author_id,
+        p.status AS post_status
+
+      FROM post_moderation_queue q
+      INNER JOIN posts p ON p.id = q.post_id
+
+      WHERE q.post_id = ?
+      FOR UPDATE
+    `,
+      [postId],
+    );
+
+    const item = rows[0];
+
+    if (!item) {
+      await connection.rollback();
+
+      return res.status(404).json({
+        error: "Moderation queue item not found.",
+      });
+    }
+
+    if (!["PENDING", "IN_REVIEW"].includes(item.review_status)) {
+      await connection.rollback();
+
+      return res.status(409).json({
+        error: `This post has already been reviewed: ${item.review_status}.`,
+      });
+    }
+
+    const approved = action === "APPROVE";
+    const newPostStatus = approved ? "PUBLISHED" : "HIDDEN";
+    const newReviewStatus = approved ? "APPROVED" : "REJECTED";
+
+    // Update post visibility.
+    await connection.execute("UPDATE posts SET status = ? WHERE id = ?", [
+      newPostStatus,
+      postId,
+    ]);
+
+    // Update moderation queue.
+    await connection.execute(
+      `
+      UPDATE post_moderation_queue
+      SET
+        review_status = ?,
+        reviewed_by = ?,
+        reviewed_at = NOW(),
+        review_notes = ?,
+        assigned_to = ?
+      WHERE post_id = ?
+    `,
+      [newReviewStatus, req.user.id, notes || null, req.user.id, postId],
+    );
+
+    let pointsAwarded = 0;
+
+    // Award +10 only once for the lifetime of this post.
+    if (approved) {
+      const [reward] = await connection.execute(
+        `
+        INSERT IGNORE INTO knowledge_points_ledger
+          (user_id, post_id, points, event_type, event_key, description)
+        VALUES (?, ?, 10, 'POST_PUBLISHED', ?, ?)
+      `,
+        [
+          item.author_id,
+          postId,
+          `post:${postId}:published`,
+          "Post approved by moderator",
+        ],
+      );
+
+      if (reward.affectedRows === 1) {
+        await connection.execute(
+          `
+          UPDATE users
+          SET knowledge_points = knowledge_points + 10
+          WHERE id = ?
+        `,
+          [item.author_id],
+        );
+
+        pointsAwarded = 10;
+      }
+    }
+
+    // Record user violation when a post is rejected.
+    let violationRecorded = false;
+    let violationSeverity = null;
+
+    if (!approved) {
+      // Lock user row to prevent concurrent violation count conflicts.
+      await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [
+        item.author_id,
+      ]);
+
+      const [violationCountRows] = await connection.execute(
+        `
+        SELECT COUNT(*) AS total
+        FROM user_violations
+        WHERE user_id = ?
+          AND status = 'ACTIVE'
+      `,
+        [item.author_id],
+      );
+
+      const previousViolations = Number(violationCountRows[0]?.total || 0);
+
+      violationSeverity = previousViolations === 0 ? "WARNING" : "STRIKE";
+
+      const [violationResult] = await connection.execute(
+        `
+        INSERT IGNORE INTO user_violations (
+          user_id,
+          post_id,
+          violation_type,
+          severity,
+          reason,
+          status,
+          reviewed_by
+        )
+        VALUES (?, ?, 'POST_REJECTED', ?, ?, 'ACTIVE', ?)
+      `,
+        [
+          item.author_id,
+          postId,
+          violationSeverity,
+          notes || "Post rejected during moderator review.",
+          req.user.id,
+        ],
+      );
+
+      violationRecorded = violationResult.affectedRows === 1;
+    }
+
+    // Record human moderation action.
+    await connection.execute(
+      `
+      INSERT INTO moderation_audit_logs (
+        post_id,
+        queue_id,
+        actor_type,
+        actor_user_id,
+        action,
+        previous_status,
+        new_status,
+        details
+      )
+      VALUES (?, ?, 'USER', ?, ?, ?, ?, ?)
+    `,
+      [
+        postId,
+        item.queue_id,
+        req.user.id,
+        approved ? "MODERATOR_APPROVED_POST" : "MODERATOR_REJECTED_POST",
+        item.post_status,
+        newPostStatus,
+        JSON.stringify({
+          reviewStatus: newReviewStatus,
+          notes,
+          pointsAwarded,
+        }),
+      ],
+    );
+
+    await connection.commit();
+
+    return res.json({
+      success: true,
+      message: approved
+        ? "Post approved and published successfully."
+        : "Post rejected successfully.",
+      postId,
+      status: newPostStatus,
+      reviewStatus: newReviewStatus,
+      pointsAwarded,
+    });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    throw error;
+
+  } finally {
+    connection.release();
+  }
+}));
+
+
+
+// ============================================
+// USER VIOLATION MANAGEMENT
+// ============================================
+
+// GET /api/admin/violations
+router.get(
+  '/violations',
+  requireRole(['ADMIN', 'SUPER_ADMIN']),
+  asyncRoute(async (req, res) => {
+    const violations = await query.all(`
+      SELECT
+        v.id,
+        v.user_id,
+        v.post_id,
+        v.violation_type,
+        v.severity,
+        v.reason,
+        v.status,
+        v.reviewed_by,
+        v.created_at,
+        u.name AS user_name,
+        u.email AS user_email,
+        u.student_id,
+        u.status AS user_status,
+        p.title AS post_title,
+        reviewer.name AS reviewer_name
+      FROM user_violations v
+      JOIN users u ON u.id = v.user_id
+      LEFT JOIN posts p ON p.id = v.post_id
+      LEFT JOIN users reviewer ON reviewer.id = v.reviewed_by
+      ORDER BY v.created_at DESC
+      LIMIT 200
+    `);
+
+    res.json(violations);
+  })
+);
+
+
+// GET /api/admin/users/:id/violations
+router.get(
+  '/users/:id/violations',
+  requireRole(['ADMIN', 'SUPER_ADMIN']),
+  asyncRoute(async (req, res) => {
+    const userId = Number(req.params.id);
+
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: 'Invalid user ID.' });
+    }
+
+    const user = await query.get(`
+      SELECT id, name, email, student_id, role, status,
+             department, batch, knowledge_points
+      FROM users
+      WHERE id = ?
+    `, userId);
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    const violations = await query.all(`
+      SELECT
+        v.id,
+        v.user_id,
+        v.post_id,
+        v.violation_type,
+        v.severity,
+        v.reason,
+        v.status,
+        v.reviewed_by,
+        v.created_at,
+        p.title AS post_title,
+        reviewer.name AS reviewer_name
+      FROM user_violations v
+      LEFT JOIN posts p ON p.id = v.post_id
+      LEFT JOIN users reviewer ON reviewer.id = v.reviewed_by
+      WHERE v.user_id = ?
+      ORDER BY v.created_at DESC
+    `, userId);
+
+        const appeals = await query.all(`
+      SELECT
+        a.id,
+        a.violation_id,
+        a.user_id,
+        a.appeal_reason,
+        a.evidence,
+        a.status,
+        a.reviewer_note,
+        a.created_at,
+        a.reviewed_at,
+        reviewer.name AS reviewer_name
+      FROM violation_appeals a
+      LEFT JOIN users reviewer ON reviewer.id = a.reviewed_by
+      WHERE a.user_id = ?
+      ORDER BY a.created_at DESC
+    `, userId);
+
+    res.json({ user, violations, appeals });
+  })
+);
+
+
+// GET /api/admin/violation-stats
+router.get(
+  '/violation-stats',
+  requireRole(['ADMIN', 'SUPER_ADMIN']),
+  asyncRoute(async (req, res) => {
+    const violationCounts = await query.get(`
+      SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN severity = 'WARNING' AND status = 'ACTIVE' THEN 1 ELSE 0 END) AS warnings,
+        SUM(CASE WHEN severity = 'STRIKE' AND status = 'ACTIVE' THEN 1 ELSE 0 END) AS strikes,
+        SUM(CASE WHEN severity = 'SEVERE' AND status = 'ACTIVE' THEN 1 ELSE 0 END) AS severe,
+        SUM(CASE WHEN status = 'REVERSED' THEN 1 ELSE 0 END) AS reversed
+      FROM user_violations
+    `);
+
+    const suspended = await query.get(`
+      SELECT
+        SUM(CASE WHEN status = 'SUSPENDED' THEN 1 ELSE 0 END) AS suspended,
+        SUM(CASE WHEN status = 'BANNED' THEN 1 ELSE 0 END) AS banned
+      FROM users
+    `);
+
+    res.json({
+      total: Number(violationCounts?.total || 0),
+      warnings: Number(violationCounts?.warnings || 0),
+      strikes: Number(violationCounts?.strikes || 0),
+      severe: Number(violationCounts?.severe || 0),
+      reversed: Number(violationCounts?.reversed || 0),
+      suspended: Number(suspended?.suspended || 0),
+      banned: Number(suspended?.banned || 0)
+    });
+  })
+);
 
 
 // GET /api/admin/stats
@@ -185,20 +635,143 @@ router.patch('/users/:id/role', requireRole(['ADMIN', 'SUPER_ADMIN']), asyncRout
   res.json({ message: `User role updated to ${role}.`, success: true });
 }));
 
-// PATCH /api/admin/users/:id/status - Account Suspension / Activation
-router.patch('/users/:id/status', requireRole(['ADMIN', 'SUPER_ADMIN']), asyncRoute(async (req, res) => {
-  const { status } = req.body; // 'ACTIVE', 'SUSPENDED'
-  const targetUserId = req.params.id;
 
-  if (!['ACTIVE', 'SUSPENDED', 'BANNED'].includes(status)) {
-    return res.status(400).json({ error: 'Invalid account status.' });
-  }
+// PATCH /api/admin/users/:id/status
+// Temporary suspension, permanent ban and restoration.
 
-  await query.run('UPDATE users SET status = ? WHERE id = ?', status, targetUserId);
-  await logAudit(req.user.id, 'CHANGE_USER_STATUS', 'USER', targetUserId, { newStatus: status });
+router.patch(
+  "/users/:id/status",
+  requireRole(["ADMIN", "SUPER_ADMIN"]),
+  asyncRoute(async (req, res) => {
+    const targetUserId = Number(req.params.id);
+    const { status, durationDays, reason } = req.body;
 
-  res.json({ message: `User account status updated to ${status}.`, success: true });
-}));
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+      return res.status(400).json({ error: "Invalid user ID." });
+    }
+
+    if (!["ACTIVE", "SUSPENDED", "BANNED"].includes(status)) {
+      return res.status(400).json({ error: "Invalid account status." });
+    }
+
+    if (status === "SUSPENDED" &&
+        ![1, 3, 7, 30].includes(Number(durationDays))) {
+      return res.status(400).json({
+        error: "Suspension must be 1, 3, 7 or 30 days."
+      });
+    }
+
+    const cleanReason = String(reason || "").trim();
+
+    if (status !== "ACTIVE" && !cleanReason) {
+      return res.status(400).json({
+        error: "A restriction reason is required."
+      });
+    }
+
+    if (req.user.id === targetUserId && status !== "ACTIVE") {
+      return res.status(403).json({
+        error: "You cannot restrict your own account."
+      });
+    }
+
+    const targetUser = await query.get(
+      `SELECT id, name, role, status, suspended_until,
+              restriction_reason
+       FROM users WHERE id = ?`,
+      targetUserId
+    );
+
+    if (!targetUser) {
+      return res.status(404).json({ error: "User not found." });
+    }
+
+    if (
+      targetUser.role === "SUPER_ADMIN" &&
+      req.user.role !== "SUPER_ADMIN"
+    ) {
+      return res.status(403).json({
+        error: "Only a SUPER_ADMIN can change this account."
+      });
+    }
+
+    if (status === "SUSPENDED") {
+      await query.run(
+        `UPDATE users
+         SET status = 'SUSPENDED',
+             suspended_until = DATE_ADD(NOW(), INTERVAL ${Number(durationDays)} DAY),
+             restriction_reason = ?,
+             restricted_by = ?
+         WHERE id = ?`,
+        cleanReason,
+        req.user.id,
+        targetUserId
+      );
+    } else if (status === "BANNED") {
+      await query.run(
+        `UPDATE users
+         SET status = 'BANNED',
+             suspended_until = NULL,
+             restriction_reason = ?,
+             restricted_by = ?
+         WHERE id = ?`,
+        cleanReason,
+        req.user.id,
+        targetUserId
+      );
+    } else {
+      if (targetUser.status === "ACTIVE") {
+        return res.status(409).json({
+          error: "This account is already active."
+        });
+      }
+
+      await query.run(
+        `UPDATE users
+         SET status = 'ACTIVE',
+             suspended_until = NULL,
+             restriction_reason = NULL,
+             restricted_by = NULL
+         WHERE id = ?`,
+        targetUserId
+      );
+    }
+
+    await logAudit(
+      req.user.id,
+      status === "ACTIVE"
+        ? "RESTORE_USER_ACCOUNT"
+        : status === "BANNED"
+        ? "PERMANENTLY_BAN_USER"
+        : "TEMPORARILY_SUSPEND_USER",
+      "USER",
+      targetUserId,
+      {
+        userName: targetUser.name,
+        previousStatus: targetUser.status,
+        newStatus: status,
+        durationDays: status === "SUSPENDED"
+          ? Number(durationDays)
+          : null,
+        reason: cleanReason || null,
+        previousReason: targetUser.restriction_reason,
+        previousExpiry: targetUser.suspended_until
+      }
+    );
+
+    res.json({
+      success: true,
+      message: status === "ACTIVE"
+        ? "Account successfully restored."
+        : status === "BANNED"
+        ? "Account permanently banned."
+        : `Account suspended for ${durationDays} days.`,
+      status
+    });
+  })
+);
+
+
 
 // GET /api/admin/audit-logs - View Audit History
 router.get('/audit-logs', requireRole(['ADMIN', 'SUPER_ADMIN']), asyncRoute(async (req, res) => {
@@ -419,6 +992,171 @@ router.delete('/courses/:id', requireRole(['ADMIN', 'SUPER_ADMIN']), asyncRoute(
 
   res.json({ success: true, message: 'Course deleted successfully.' });
 }));
+
+
+// ============================================
+// VIOLATION APPEAL MANAGEMENT
+// ============================================
+
+// GET /api/admin/appeals
+router.get(
+  "/appeals",
+  requireRole(["ADMIN", "SUPER_ADMIN"]),
+  asyncRoute(async (req, res) => {
+    const appeals = await query.all(`
+      SELECT
+        a.id,
+        a.violation_id,
+        a.user_id,
+        a.appeal_reason,
+        a.evidence,
+        a.status,
+        a.reviewer_note,
+        a.created_at,
+        u.name AS user_name,
+        u.email AS user_email,
+        u.student_id,
+        v.post_id,
+        v.severity,
+        v.reason AS violation_reason,
+        p.title AS post_title,
+        reviewer.name AS reviewer_name
+      FROM violation_appeals a
+      JOIN users u ON u.id = a.user_id
+      JOIN user_violations v ON v.id = a.violation_id
+      LEFT JOIN posts p ON p.id = v.post_id
+      LEFT JOIN users reviewer ON reviewer.id = a.reviewed_by
+      ORDER BY
+        CASE WHEN a.status = 'PENDING' THEN 0 ELSE 1 END,
+        a.created_at DESC
+      LIMIT 200
+    `);
+
+    res.json(appeals);
+  })
+);
+
+
+// PATCH /api/admin/appeals/:id/review
+router.patch(
+  "/appeals/:id/review",
+  requireRole(["ADMIN", "SUPER_ADMIN"]),
+  asyncRoute(async (req, res) => {
+    const appealId = Number(req.params.id);
+    const decision = String(req.body.decision || "").toUpperCase();
+    const reviewerNote = String(req.body.reviewer_note || "").trim();
+
+    if (!Number.isInteger(appealId) || appealId <= 0) {
+      return res.status(400).json({ error: "Invalid appeal ID." });
+    }
+
+    if (!["APPROVED", "REJECTED"].includes(decision)) {
+      return res.status(400).json({
+        error: "Decision must be APPROVED or REJECTED."
+      });
+    }
+
+    const connection = await pool.getConnection();
+
+    try {
+      await connection.beginTransaction();
+
+      const [appealRows] = await connection.execute(
+        `SELECT
+           a.id, a.violation_id, a.user_id, a.status,
+           v.post_id, v.status AS violation_status
+         FROM violation_appeals a
+         JOIN user_violations v ON v.id = a.violation_id
+         WHERE a.id = ?
+         FOR UPDATE`,
+        [appealId]
+      );
+
+      const appeal = appealRows[0];
+
+      if (!appeal) {
+        await connection.rollback();
+        return res.status(404).json({ error: "Appeal not found." });
+      }
+
+      if (appeal.status !== "PENDING") {
+        await connection.rollback();
+        return res.status(409).json({
+          error: "This appeal has already been reviewed."
+        });
+      }
+
+      if (decision === "APPROVED" && appeal.violation_status !== "ACTIVE") {
+        await connection.rollback();
+        return res.status(409).json({
+          error: "This violation is no longer active."
+        });
+      }
+
+      const newViolationStatus =
+        decision === "APPROVED" ? "REVERSED" : appeal.violation_status;
+
+      await connection.execute(
+        `UPDATE violation_appeals
+         SET status = ?,
+             reviewed_by = ?,
+             reviewer_note = ?,
+             reviewed_at = NOW()
+         WHERE id = ?`,
+        [decision, req.user.id, reviewerNote || null, appealId]
+      );
+
+      if (decision === "APPROVED") {
+        await connection.execute(
+          `UPDATE user_violations
+           SET status = 'REVERSED',
+               reviewed_by = ?
+           WHERE id = ? AND status = 'ACTIVE'`,
+          [req.user.id, appeal.violation_id]
+        );
+      }
+
+      await connection.execute(
+        `INSERT INTO moderation_audit_logs (
+          post_id,
+          actor_type,
+          actor_user_id,
+          action,
+          previous_status,
+          new_status,
+          details
+        )
+        VALUES (?, 'USER', ?, ?, ?, ?, ?)`,
+        [
+          appeal.post_id,
+          req.user.id,
+          `VIOLATION_APPEAL_${decision}`,
+          appeal.violation_status,
+          newViolationStatus,
+          JSON.stringify({
+            appeal_id: appealId,
+            violation_id: appeal.violation_id,
+            student_id: appeal.user_id,
+            reviewer_note: reviewerNote || null
+          })
+        ]
+      );
+
+      await connection.commit();
+
+      res.json({
+        success: true,
+        message: `Appeal ${decision.toLowerCase()} successfully.`,
+        status: decision
+      });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  })
+);
 
 
 export default router;
