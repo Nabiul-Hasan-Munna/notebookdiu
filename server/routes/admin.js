@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { query, asyncRoute, pool } from "../db/index.js";
 import { verifyToken, requireRole } from '../middleware/auth.js';
 import { logAudit } from '../middleware/audit.js';
@@ -778,9 +778,9 @@ router.get('/audit-logs', requireRole(['ADMIN', 'SUPER_ADMIN']), asyncRoute(asyn
   const sql = `
     SELECT 
       a.id, a.action, a.target_type, a.target_id, a.details, a.created_at,
-      u.name as actor_name, u.email as actor_email, u.role as actor_role
+      COALESCE(u.name, 'System') as actor_name, COALESCE(u.email, 'Automatic system action') as actor_email, COALESCE(u.role, 'SYSTEM') as actor_role
     FROM audit_logs a
-    JOIN users u ON a.actor_id = u.id
+    LEFT JOIN users u ON a.actor_id = u.id
     ORDER BY a.created_at DESC LIMIT 50
   `;
 
@@ -1160,3 +1160,6 @@ router.patch(
 
 
 export default router;
+
+
+

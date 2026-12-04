@@ -1,4 +1,4 @@
-
+﻿
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../services/api';
 import { AuditLog } from '../../types';
@@ -15,6 +15,7 @@ import {
 
 const ACTION_LABELS: Record<string, string> = {
   TEMPORARILY_SUSPEND_USER: 'Temporary Suspension',
+  AUTO_EXPIRE_SUSPENSION: 'Temporary Suspension Expired',
   PERMANENTLY_BAN_USER: 'Permanent Ban',
   RESTORE_USER_ACCOUNT: 'Account Restored',
   CHANGE_ROLE: 'Role Changed',
@@ -319,3 +320,4 @@ export const AdminAuditPage: React.FC = () => {
     </div>
   );
 };
+

@@ -1,12 +1,23 @@
 ﻿import jwt from 'jsonwebtoken';
 import { query } from '../db/index.js';
+import { logAudit } from './audit.js';
 
 export const JWT_SECRET = process.env.JWT_SECRET || 'CHANGE_THIS_IN_ENVIRONMENT';
 
-// Automatically restore only expired temporary suspensions.
-// Permanent BANNED accounts are never affected.
 async function restoreExpiredSuspension(userId) {
-  await query.run(
+  const expiredUser = await query.get(
+    `SELECT id, name, suspended_until
+     FROM users
+     WHERE id = ?
+       AND status = 'SUSPENDED'
+       AND suspended_until IS NOT NULL
+       AND suspended_until <= NOW()`,
+    userId
+  );
+
+  if (!expiredUser) return;
+
+  const result = await query.run(
     `UPDATE users
      SET status = 'ACTIVE',
          suspended_until = NULL,
@@ -18,6 +29,22 @@ async function restoreExpiredSuspension(userId) {
        AND suspended_until <= NOW()`,
     userId
   );
+
+  if (result.affectedRows === 1) {
+    await logAudit(
+      null,
+      'AUTO_EXPIRE_SUSPENSION',
+      'USER',
+      expiredUser.id,
+      {
+        userName: expiredUser.name,
+        previousStatus: 'SUSPENDED',
+        newStatus: 'ACTIVE',
+        expiredAt: expiredUser.suspended_until,
+        reason: 'Temporary suspension expired automatically.'
+      }
+    );
+  }
 }
 
 export async function verifyToken(req, res, next) {
@@ -32,18 +59,15 @@ export async function verifyToken(req, res, next) {
   try {
     const decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
 
-    // Restore an expired temporary suspension before checking account status.
     await restoreExpiredSuspension(decoded.id);
 
     const user = await query.get(
-      `SELECT
-        id, name, email, student_id, role, department, batch,
+      `SELECT id, name, email, student_id, role, department, batch,
         avatar_url, cover_url, bio, phone, location, website,
         linkedin_url, github_url, profile_visibility,
         show_email, show_student_id, knowledge_points,
         status, created_at
-       FROM users
-       WHERE id = ?`,
+       FROM users WHERE id = ?`,
       decoded.id
     );
 
@@ -66,15 +90,11 @@ export async function verifyToken(req, res, next) {
     req.user = user;
     next();
   } catch (err) {
-    if (
-      err.name === 'JsonWebTokenError' ||
-      err.name === 'TokenExpiredError'
-    ) {
+    if (['JsonWebTokenError', 'TokenExpiredError'].includes(err.name)) {
       return res.status(401).json({
         error: 'Invalid or expired session token.'
       });
     }
-
     next(err);
   }
 }
@@ -93,9 +113,7 @@ export async function optionalAuth(req, res, next) {
         decoded.id
       );
 
-      if (user?.status === 'ACTIVE') {
-        req.user = user;
-      }
+      if (user?.status === 'ACTIVE') req.user = user;
     } catch (err) {
       if (!['JsonWebTokenError', 'TokenExpiredError'].includes(err.name)) {
         return next(err);
