@@ -47,6 +47,11 @@ type AppNotification = {
 // AI Notification Metadata Component
 // ==========================================
 
+
+// ==========================================
+// Post Review Notification Component
+// ==========================================
+
 const NotificationAIMetadata: React.FC<{
   metadata?: NotificationMetadata | string | null;
 }> = ({ metadata }) => {
@@ -65,43 +70,55 @@ const NotificationAIMetadata: React.FC<{
 
   const decision = data.aiDecision || 'UNKNOWN';
 
-  const decisionColor =
-    decision === 'APPROVED'
-      ? 'text-green-700 bg-green-100'
-      : decision === 'REJECTED'
-        ? 'text-red-700 bg-red-100'
-        : 'text-amber-700 bg-amber-100';
+  const decisionConfig: Record<
+    string,
+    { label: string; color: string }
+  > = {
+    AUTO_PUBLISH: {
+      label: 'Passed automatic review',
+      color: 'text-green-700 bg-green-100',
+    },
+    APPROVED: {
+      label: 'Approved',
+      color: 'text-green-700 bg-green-100',
+    },
+    HUMAN_REVIEW: {
+      label: 'Awaiting review',
+      color: 'text-amber-700 bg-amber-100',
+    },
+    REJECT_RECOMMENDED: {
+      label: 'Additional review required',
+      color: 'text-amber-700 bg-amber-100',
+    },
+    REJECTED: {
+      label: 'Not approved',
+      color: 'text-red-700 bg-red-100',
+    },
+  };
+
+  const config = decisionConfig[decision] || {
+    label: 'Review update',
+    color: 'text-slate-700 bg-slate-100',
+  };
 
   return (
     <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-slate-600">
-          AI Decision:
+          Review outcome:
         </span>
 
         <span
-          className={`text-xs font-bold px-2 py-1 rounded ${decisionColor}`}
+          className={`text-xs font-bold px-2 py-1 rounded ${config.color}`}
         >
-          {decision}
+          {config.label}
         </span>
-
-        {data.riskLevel && (
-          <span className="text-xs text-slate-600">
-            Risk: <strong>{data.riskLevel}</strong>
-          </span>
-        )}
       </div>
-
-      {typeof data.confidence === 'number' && (
-        <div className="text-xs text-slate-600">
-          Confidence: <strong>{data.confidence}%</strong>
-        </div>
-      )}
 
       {Array.isArray(data.reasons) && data.reasons.length > 0 && (
         <div>
           <p className="text-xs font-semibold text-slate-600 mb-1">
-            AI Reasoning:
+            Review details:
           </p>
 
           <ul className="list-disc pl-4 space-y-1">
@@ -113,15 +130,10 @@ const NotificationAIMetadata: React.FC<{
           </ul>
         </div>
       )}
-
-      {data.model && (
-        <p className="text-xs text-slate-400">
-          Model: {data.model}
-        </p>
-      )}
     </div>
   );
 };
+
 
 // ==========================================
 // Navbar Component

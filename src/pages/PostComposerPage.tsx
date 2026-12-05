@@ -36,7 +36,7 @@ export const PostComposerPage: React.FC = () => {
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [moderationResult, setModerationResult] = useState<any>(null);
+
 
   const handleAddTag = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && tagInput.trim()) {
@@ -110,7 +110,11 @@ export const PostComposerPage: React.FC = () => {
         files
       });
 
-      setModerationResult(result);
+      navigate('/feed', {
+  state: {
+    postSubmissionResult: result
+  }
+});
     } catch (err: any) {
       setError(err.message || 'Failed to publish post');
     } finally {
@@ -140,63 +144,7 @@ export const PostComposerPage: React.FC = () => {
             </button>
           </div>
 
-          {moderationResult && (
-  <div className="mx-6 mt-4 p-5 rounded-2xl border border-blue-200 bg-blue-50">
-    <h3 className="text-sm font-bold text-slate-900 mb-3">
-      Post Moderation Result
-    </h3>
-
-    <div className="space-y-2 text-xs text-slate-700">
-      <p>
-        <strong>Post Status:</strong>{" "}
-        {moderationResult.status}
-      </p>
-
-      <p>
-        <strong>AI Decision:</strong>{" "}
-        {moderationResult.moderation?.decision || "Unavailable"}
-      </p>
-
-      <p>
-        <strong>Risk Level:</strong>{" "}
-        {moderationResult.moderation?.riskLevel || "Unknown"}
-      </p>
-
-      <p>
-        <strong>AI Confidence:</strong>{" "}
-        {typeof moderationResult.moderation?.confidence === "number"
-          ? `${(moderationResult.moderation.confidence * 100).toFixed(1)}%`
-          : "Unavailable"}
-      </p>
-
-      <div>
-        <strong>AI Reasoning:</strong>
-        <ul className="list-disc pl-5 mt-1 space-y-1">
-          {(moderationResult.moderation?.reasons || [
-            "No reasoning available."
-          ]).map((reason: string, index: number) => (
-            <li key={index}>{reason}</li>
-          ))}
-        </ul>
-      </div>
-
-      <p>
-        <strong>Moderator Decision:</strong>{" "}
-        {moderationResult.status === "PUBLISHED"
-          ? "Not required — published automatically"
-          : "Awaiting human review"}
-      </p>
-    </div>
-
-    <button
-      type="button"
-      onClick={() => navigate("/feed")}
-      className="mt-4 px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700"
-    >
-      Go to Feed
-    </button>
-  </div>
-)}
+        
 
           {/* Error */}
           {error && (
