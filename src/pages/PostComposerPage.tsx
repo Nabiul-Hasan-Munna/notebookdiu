@@ -122,7 +122,11 @@ const [duplicateCheckKey, setDuplicateCheckKey] = useState<string | null>(null);
 
       if (!alreadyConfirmed) {
         const duplicateResult = await api.checkDuplicateContent(
-          fingerprints
+          fingerprints,
+          undefined,
+          title.trim(),
+          content.trim(),
+          files
         );
 
         if (duplicateResult.isDuplicate) {
@@ -424,6 +428,8 @@ const [duplicateCheckKey, setDuplicateCheckKey] = useState<string | null>(null);
 
 
             {/* SCI Duplicate Warning */}
+            
+            {/* SCI Duplicate Warning */}
             {duplicateWarning?.isDuplicate && (
               <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4">
                 <div className="flex items-start gap-3">
@@ -436,40 +442,91 @@ const [duplicateCheckKey, setDuplicateCheckKey] = useState<string | null>(null);
 
                     <p className="mt-1 text-xs text-amber-800">
                       SCI found {duplicateWarning.duplicateCount} existing
-                      post(s) containing matching content.
-                      Please review them before publishing.
+                      matching post(s). Review the results before publishing.
                     </p>
 
                     <div className="mt-3 space-y-2">
-                      {duplicateWarning.duplicatePosts.map((post: any) => (
-                        <div
-                          key={post.id}
-                          className="rounded-xl border border-amber-200 bg-white p-3"
-                        >
-                          <p className="text-sm font-semibold text-slate-800">
-                            {post.title || 'Untitled post'}
-                          </p>
+                      {duplicateWarning.duplicatePosts.map((post: any) => {
+                        const isExact = post.matchType === 'EXACT';
+                        const similarity = Number(post.similarity ?? 0);
 
-                          <p className="mt-1 text-xs text-slate-500">
-                            By {post.author?.name || 'Unknown author'}
-                            {' · '}
-                            Post #{post.id}
-                          </p>
+                        return (
+                          <div
+                            key={post.id}
+                            className="rounded-xl border border-amber-200 bg-white p-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-sm font-semibold text-slate-800">
+                                {post.title || 'Untitled post'}
+                              </p>
 
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {post.matchedTypes.map((matchedType: string) => (
                               <span
-                                key={matchedType}
-                                className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"
+                                className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                                  isExact
+                                    ? 'bg-red-100 text-red-700'
+                                    : 'bg-orange-100 text-orange-700'
+                                }`}
                               >
-                                {matchedType === 'TEXT'
-                                  ? 'Matching Text'
-                                  : 'Matching File'}
+                                {isExact ? 'EXACT MATCH' : 'SIMILAR MATCH'}
                               </span>
-                            ))}
+                            </div>
+
+                            <p className="mt-1 text-xs text-slate-500">
+                              By {post.author?.name || 'Unknown author'}
+                              {' · '}
+                              Post #{post.id}
+                            </p>
+
+                            <a
+                            href={post.url || `/post/${post.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline"
+                          >
+                            View Original Post
+                            <span>↗</span>
+                          </a>
+
+                            <div className="mt-3">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-semibold text-slate-600">
+                                  Similarity
+                                </span>
+
+                                <span className="font-bold text-slate-800">
+                                  {similarity}%
+                                </span>
+                              </div>
+
+                              <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    isExact ? 'bg-red-500' : 'bg-orange-500'
+                                  }`}
+                                  style={{
+                                    width: `${Math.min(100, Math.max(0, similarity))}%`
+                                  }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="mt-2 flex flex-wrap gap-1">
+                              {(post.matchedTypes || []).map(
+                                (matchedType: string) => (
+                                  <span
+                                    key={matchedType}
+                                    className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"
+                                  >
+                                    {matchedType === 'TEXT'
+                                      ? 'Matching Text'
+                                      : 'Matching File'}
+                                  </span>
+                                )
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     <p className="mt-3 text-xs font-medium text-amber-900">
@@ -480,6 +537,7 @@ const [duplicateCheckKey, setDuplicateCheckKey] = useState<string | null>(null);
                 </div>
               </div>
             )}
+
 
 
             {/* Actions */}

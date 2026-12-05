@@ -4,6 +4,11 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+
+  optimizeDeps: {
+    entries: ['index.html']
+  },
+
   server: {
     port: 3000,
     proxy: {
@@ -17,6 +22,7 @@ export default defineConfig({
       }
     }
   },
+
   build: {
     outDir: 'dist',
     sourcemap: false

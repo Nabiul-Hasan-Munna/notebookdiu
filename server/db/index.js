@@ -25,7 +25,6 @@ export const query = {
 export async function initDatabase() {
   await pool.query("SELECT 1");
 
-
   await pool.query(`
     CREATE TABLE IF NOT EXISTS pending_registrations (
       id INT NOT NULL AUTO_INCREMENT,
@@ -47,8 +46,7 @@ export async function initDatabase() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
-
-    await pool.query(`
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS password_resets (
       id INT NOT NULL AUTO_INCREMENT,
       user_id INT NOT NULL,
@@ -66,7 +64,6 @@ export async function initDatabase() {
         ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
-
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS course_enrollments (
@@ -99,6 +96,7 @@ export async function initDatabase() {
       author_id INT NOT NULL,
       fingerprint_type VARCHAR(20) NOT NULL,
       fingerprint_hash CHAR(64) NOT NULL,
+      similarity_hash CHAR(16) DEFAULT NULL,
       algorithm_version VARCHAR(50) NOT NULL DEFAULT 'sha256-v1',
       normalization_version VARCHAR(50) NOT NULL DEFAULT 'text-normalize-v1',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -113,6 +111,29 @@ export async function initDatabase() {
         REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  // ==========================================
+  // SCI SIMILARITY HASH COLUMN MIGRATION
+  // ==========================================
+
+  const [sciColumns] = await pool.query(`
+    SELECT COUNT(*) AS columnExists
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'sci_content_fingerprints'
+      AND COLUMN_NAME = 'similarity_hash'
+  `);
+
+  if (Number(sciColumns[0].columnExists) === 0) {
+    await pool.query(`
+      ALTER TABLE sci_content_fingerprints
+      ADD COLUMN similarity_hash CHAR(16) DEFAULT NULL
+      AFTER fingerprint_hash
+    `);
+
+    console.log("[DB] SCI similarity_hash column added.");
+  }
+  
   console.log("[DB] Connected to MySQL successfully.");
   console.log("[DB] Course enrollments table ready.");
 }

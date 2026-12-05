@@ -1,11 +1,12 @@
-
-export interface SCIFingerprint {
+﻿export interface SCIFingerprint {
   type: 'TEXT' | 'FILE';
   hash: string;
+  originalName?: string;
+  fileIndex?: number;
 }
 
 /**
- * Must remain identical to the backend normalization:
+ * Backend-compatible normalization:
  * NFKC -> collapse whitespace -> trim -> lowercase.
  */
 export function normalizeSCIText(value = ''): string {
@@ -41,10 +42,14 @@ export async function createSCIFingerprints(
     }
   ];
 
-  for (const file of files) {
+  for (let index = 0; index < files.length; index++) {
+    const file = files[index];
+
     fingerprints.push({
       type: 'FILE',
-      hash: await sha256(await file.arrayBuffer())
+      hash: await sha256(await file.arrayBuffer()),
+      originalName: file.name,
+      fileIndex: index
     });
   }
 
