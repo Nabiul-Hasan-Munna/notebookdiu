@@ -12,6 +12,7 @@ import { cleanupExpiredMessageAttachments } from "./jobs/cleanupAttachments.js";
 
 import authRoutes from './routes/auth.js';
 import postsRoutes from './routes/posts.js';
+import sciRoutes from './routes/sci.js';
 import commentsRoutes from './routes/comments.js';
 import coursesRoutes from './routes/courses.js';
 import usersRoutes from './routes/users.js';
@@ -38,6 +39,7 @@ app.use('/api/auth', authRoutes);
 // All non-authentication API endpoints require a valid session.
 app.use('/api', verifyToken);
 app.use('/api/posts', postsRoutes);
+app.use('/api/sci', sciRoutes);
 app.use('/api/comments', commentsRoutes);
 app.use('/api/courses', coursesRoutes);
 app.use('/api/users', usersRoutes);
@@ -112,4 +114,5 @@ if (isDirectRun) {
 }
 
 export default app;
+
 

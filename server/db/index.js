@@ -1,4 +1,4 @@
-import mysql from 'mysql2/promise';
+﻿import mysql from 'mysql2/promise';
 
 const required = ['DB_HOST','DB_USER','DB_NAME'];
 const missing = required.filter((key) => !process.env[key]);
@@ -92,6 +92,27 @@ export async function initDatabase() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sci_content_fingerprints (
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      post_id INT NOT NULL,
+      author_id INT NOT NULL,
+      fingerprint_type VARCHAR(20) NOT NULL,
+      fingerprint_hash CHAR(64) NOT NULL,
+      algorithm_version VARCHAR(50) NOT NULL DEFAULT 'sha256-v1',
+      normalization_version VARCHAR(50) NOT NULL DEFAULT 'text-normalize-v1',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_sci_post_fingerprint
+        (post_id, fingerprint_type, fingerprint_hash),
+      KEY idx_sci_fingerprint_lookup (fingerprint_type, fingerprint_hash),
+      KEY idx_sci_author (author_id),
+      CONSTRAINT fk_sci_post FOREIGN KEY (post_id)
+        REFERENCES posts(id) ON DELETE CASCADE,
+      CONSTRAINT fk_sci_author FOREIGN KEY (author_id)
+        REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
   console.log("[DB] Connected to MySQL successfully.");
   console.log("[DB] Course enrollments table ready.");
 }
@@ -155,3 +176,4 @@ export async function awardKnowledgePoints({
 }
 
 export const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+

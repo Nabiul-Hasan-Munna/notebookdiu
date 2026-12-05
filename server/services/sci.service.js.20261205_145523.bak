@@ -1,0 +1,73 @@
+﻿import { join, basename } from "node:path";
+import { access } from "node:fs/promises";
+import { query } from "../db/index.js";
+import { UPLOAD_DIR } from "../middleware/upload.js";
+import {
+  createTextFingerprint,
+  createFileFingerprint
+} from "./fingerprint.service.js";
+
+export async function syncPostFingerprints({
+  postId,
+  authorId,
+  title,
+  content
+}) {
+  const textHash = createTextFingerprint(title, content);
+
+  const fingerprints = [{
+    type: "TEXT",
+    hash: textHash
+  }];
+
+  // Load every attachment currently associated with this post.
+  const attachments = await query.all(
+    `SELECT file_url FROM attachments WHERE post_id = ?`,
+    postId
+  );
+
+  for (const attachment of attachments) {
+    if (!attachment.file_url) continue;
+
+    // Only use the stored filename, never a user-supplied filesystem path.
+    const filePath = join(UPLOAD_DIR, basename(attachment.file_url));
+
+    try {
+      await access(filePath);
+
+      fingerprints.push({
+        type: "FILE",
+        hash: await createFileFingerprint(filePath)
+      });
+    } catch (error) {
+      // A missing old file should not break post creation or editing.
+      console.warn(
+        `[SCI] Could not fingerprint attachment for post ${postId}:`,
+        error.message
+      );
+    }
+  }
+
+  // Replace this post's previous fingerprints with its current content.
+  await query.run(
+    `DELETE FROM sci_content_fingerprints WHERE post_id = ?`,
+    postId
+  );
+
+  for (const item of fingerprints) {
+    await query.run(
+      `INSERT IGNORE INTO sci_content_fingerprints
+       (post_id, author_id, fingerprint_type, fingerprint_hash,
+        algorithm_version, normalization_version)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      postId,
+      authorId,
+      item.type,
+      item.hash,
+      "sha256-v1",
+      item.type === "TEXT" ? "text-normalize-v1" : "binary-v1"
+    );
+  }
+
+  return fingerprints;
+}

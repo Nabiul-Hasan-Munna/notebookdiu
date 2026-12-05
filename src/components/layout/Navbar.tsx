@@ -607,12 +607,7 @@ useEffect(() => {
                             ).toLocaleString()}
                           </p>
 
-                          {/* AI Moderation Details */}
-                          {notification.metadata && (
-                            <NotificationAIMetadata
-                              metadata={notification.metadata}
-                            />
-                          )}
+                          
                         </div>
 
                         {/* Unread Indicator */}

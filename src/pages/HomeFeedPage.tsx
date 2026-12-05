@@ -106,7 +106,7 @@ export const HomeFeedPage: React.FC = () => {
       {/* Animated submission result modal */}
       {showResult && submissionResult && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+  className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/60 backdrop-blur-sm px-3 py-4 sm:px-6 sm:py-6"
           style={{ animation: 'reviewBackdropIn 250ms ease-out' }}
           onClick={closeResult}
         >
@@ -160,7 +160,7 @@ export const HomeFeedPage: React.FC = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="submission-result-title"
-            className="relative w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-2xl"
+            className="relative my-auto max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl bg-white shadow-2xl"
             style={{ animation: 'reviewModalIn 450ms cubic-bezier(.16,1,.3,1)' }}
             onClick={(event) => event.stopPropagation()}
           >
@@ -178,7 +178,7 @@ export const HomeFeedPage: React.FC = () => {
               type="button"
               onClick={closeResult}
               aria-label="Close result"
-              className="absolute right-5 top-5 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-all duration-200 hover:rotate-90 hover:bg-slate-200 hover:text-slate-800"
+              className="sticky top-3 z-20 ml-auto -mb-9 mr-4 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 shadow-sm transition-all duration-200 hover:rotate-90 hover:bg-slate-200 hover:text-slate-900"
             >
               <X className="h-4 w-4" />
             </button>

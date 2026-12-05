@@ -10,6 +10,7 @@ import { unlink } from 'node:fs/promises';
 import { basename, extname, join } from "node:path";
 
 import { moderatePost } from "../services/moderation.js";
+import { syncPostFingerprints } from '../services/sci.service.js';
 
 const router = Router();
 
@@ -579,20 +580,19 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
       const notificationConfig = {
         AUTO_PUBLISH: {
           type: "POST_PUBLISHED",
-          message: "Your post has been approved by AI and published.",
+          message: "Your post has been reviewed and published.",
           eventKey: `post:${postId}:ai-approved`,
         },
 
         HUMAN_REVIEW: {
           type: "POST_REVIEW",
-          message: "Your post is awaiting moderator review.",
+          message: "Your post has been submitted and is awaiting review.",
           eventKey: `post:${postId}:ai-review`,
         },
 
         REJECT_RECOMMENDED: {
           type: "POST_SUBMITTED",
-          message:
-            "AI has flagged your post. A moderator will make the final decision.",
+          message: "Your post is awaiting further review.",
           eventKey: `post:${postId}:ai-rejection-review`,
         },
       };
@@ -710,6 +710,18 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
       // The unique event key prevents duplicate rewards after re-moderation.
       // Award points only when AI approves the post.
       // The helper handles duplicate prevention and balance updates.
+      // SCI: Register fingerprints after post and attachments are saved.
+      try {
+        await syncPostFingerprints({
+          postId,
+          authorId: req.user.id,
+          title,
+          content
+        });
+      } catch (sciError) {
+        console.error("[SCI] Create fingerprint registration failed:", sciError);
+      }
+
       if (moderation.decision === "AUTO_PUBLISH") {
         await awardKnowledgePoints({
           userId: req.user.id,
@@ -1148,6 +1160,18 @@ router.put(
 
       await connection.commit();
 
+      // SCI: Refresh fingerprints using the updated post and attachments.
+      try {
+        await syncPostFingerprints({
+          postId,
+          authorId: userId,
+          title,
+          content
+        });
+      } catch (sciError) {
+        console.error("[SCI] Edit fingerprint refresh failed:", sciError);
+      }
+
       return res.json({
         message: postStatus === 'PUBLISHED'
           ? 'Post updated and approved by AI moderation.'
@@ -1428,6 +1452,7 @@ router.post('/:id/save', verifyToken, asyncRoute(async (req, res) => {
 }));
 
 export default router;
+
 
 
 
