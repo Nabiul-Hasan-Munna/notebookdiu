@@ -1,4 +1,4 @@
-
+﻿
 import React, { useEffect } from 'react';
 import {
   Routes,
@@ -29,6 +29,8 @@ import { MessagesPage } from './pages/MessagesPage';
 import { AskQuestionPage } from './pages/AskQuestionPage';
 import { DiscussionsPage } from './pages/DiscussionsPage';
 import { MobileViewPage } from './pages/MobileViewPage';
+import { RewardsPage } from './pages/RewardsPage';
+import { RewardCouponPage } from './pages/RewardCouponPage';
 
 import { AdminLayout } from './components/layout/AdminLayout';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
@@ -123,6 +125,8 @@ export const App: React.FC = () => {
         <Route path="/discussions" element={<DiscussionsPage />} />
         <Route path="/mobile" element={<MobileViewPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/getrewards" element={<RewardsPage />} />
+        <Route path="/getrewards/coupon/:id" element={<RewardCouponPage />} />
 
         {/* Admin portal: authenticated ADMIN or SUPER_ADMIN only */}
         <Route
@@ -147,3 +151,4 @@ export const App: React.FC = () => {
     </Routes>
   );
 };
+

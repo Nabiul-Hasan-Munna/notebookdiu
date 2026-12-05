@@ -1,5 +1,4 @@
-﻿
-import { join, basename } from "node:path";
+﻿import { join, basename } from "node:path";
 import { access } from "node:fs/promises";
 import { pool, query } from "../db/index.js";
 import { UPLOAD_DIR } from "../middleware/upload.js";
@@ -12,7 +11,7 @@ import {
   calculateSimHashSimilarity,
   SCI_ALGORITHM_VERSION,
   SCI_NORMALIZATION_VERSION,
-  SCI_IMAGE_SIMILARITY_VERSION
+  SCI_IMAGE_SIMILARITY_VERSION,
 } from "./fingerprint.service.js";
 
 // ==========================================
@@ -32,7 +31,7 @@ export async function syncPostFingerprints({
   postId,
   authorId,
   title,
-  content
+  content,
 }) {
   if (!postId || !authorId) {
     throw new Error("[SCI] postId and authorId are required.");
@@ -45,8 +44,8 @@ export async function syncPostFingerprints({
       hash: createTextFingerprint(title, content),
       similarityHash: createTextSimHash(title, content),
       algorithmVersion: SCI_ALGORITHM_VERSION,
-      normalizationVersion: SCI_NORMALIZATION_VERSION
-    }
+      normalizationVersion: SCI_NORMALIZATION_VERSION,
+    },
   ];
 
   // Load all attachments belonging to this post.
@@ -55,28 +54,22 @@ export async function syncPostFingerprints({
      FROM attachments
      WHERE post_id = ?
      ORDER BY id ASC`,
-    postId
+    postId,
   );
 
   // Generate file fingerprints.
   for (const attachment of attachments) {
     if (!attachment.file_url) {
-      throw new Error(
-        `[SCI] Attachment ${attachment.id} has no file_url.`
-      );
+      throw new Error(`[SCI] Attachment ${attachment.id} has no file_url.`);
     }
 
     const storedFileName = basename(
-      String(attachment.file_url).split(/[?#]/, 1)[0]
+      String(attachment.file_url).split(/[?#]/, 1)[0],
     );
 
-    if (
-      !storedFileName ||
-      storedFileName === "." ||
-      storedFileName === ".."
-    ) {
+    if (!storedFileName || storedFileName === "." || storedFileName === "..") {
       throw new Error(
-        `[SCI] Invalid attachment path for attachment ${attachment.id}.`
+        `[SCI] Invalid attachment path for attachment ${attachment.id}.`,
       );
     }
 
@@ -104,23 +97,19 @@ export async function syncPostFingerprints({
         algorithmVersion: SCI_ALGORITHM_VERSION,
         normalizationVersion: isImage
           ? SCI_IMAGE_SIMILARITY_VERSION
-          : "binary-v1"
+          : "binary-v1",
       });
-
     } catch (error) {
-      console.error(
-        `[SCI] Attachment fingerprint failed:`,
-        {
-          postId,
-          attachmentId: attachment.id,
-          file: attachment.file_url,
-          error: error.message
-        }
-      );
+      console.error(`[SCI] Attachment fingerprint failed:`, {
+        postId,
+        attachmentId: attachment.id,
+        file: attachment.file_url,
+        error: error.message,
+      });
 
       // Preserve existing fingerprints if any attachment fails.
       throw new Error(
-        `[SCI] Cannot synchronize post ${postId}: ${error.message}`
+        `[SCI] Cannot synchronize post ${postId}: ${error.message}`,
       );
     }
   }
@@ -128,17 +117,17 @@ export async function syncPostFingerprints({
   // Remove duplicate fingerprints inside this batch.
   const uniqueFingerprints = [
     ...new Map(
-      fingerprints.map(item => [
+      fingerprints.map((item) => [
         `${item.type}:${item.hash.toLowerCase()}`,
         {
           ...item,
           hash: item.hash.toLowerCase(),
           similarityHash: item.similarityHash
             ? item.similarityHash.toLowerCase()
-            : null
-        }
-      ])
-    ).values()
+            : null,
+        },
+      ]),
+    ).values(),
   ];
 
   const connection = await pool.getConnection();
@@ -150,7 +139,7 @@ export async function syncPostFingerprints({
     await connection.execute(
       `DELETE FROM sci_content_fingerprints
        WHERE post_id = ?`,
-      [postId]
+      [postId],
     );
 
     // Insert the latest fingerprints.
@@ -173,37 +162,29 @@ export async function syncPostFingerprints({
           item.hash,
           item.similarityHash,
           item.algorithmVersion,
-          item.normalizationVersion
-        ]
+          item.normalizationVersion,
+        ],
       );
     }
 
     await connection.commit();
 
-    console.log(
-      `[SCI] Post ${postId} synchronized successfully.`,
-      {
-        total: uniqueFingerprints.length,
-        text: uniqueFingerprints.filter(x => x.type === "TEXT").length,
-        files: uniqueFingerprints.filter(x => x.type === "FILE").length,
-        images: uniqueFingerprints.filter(
-          x => x.type === "FILE" && x.similarityHash
-        ).length
-      }
-    );
+    console.log(`[SCI] Post ${postId} synchronized successfully.`, {
+      total: uniqueFingerprints.length,
+      text: uniqueFingerprints.filter((x) => x.type === "TEXT").length,
+      files: uniqueFingerprints.filter((x) => x.type === "FILE").length,
+      images: uniqueFingerprints.filter(
+        (x) => x.type === "FILE" && x.similarityHash,
+      ).length,
+    });
 
     return uniqueFingerprints;
-
   } catch (error) {
     await connection.rollback();
 
-    console.error(
-      `[SCI] Transaction failed for post ${postId}:`,
-      error
-    );
+    console.error(`[SCI] Transaction failed for post ${postId}:`, error);
 
     throw error;
-
   } finally {
     connection.release();
   }
@@ -215,7 +196,7 @@ export async function syncPostFingerprints({
 
 export async function findDuplicateFingerprints(
   fingerprints,
-  excludePostId = null
+  excludePostId = null,
 ) {
   if (!Array.isArray(fingerprints) || fingerprints.length === 0) {
     return [];
@@ -225,13 +206,14 @@ export async function findDuplicateFingerprints(
   const uniqueFingerprints = [
     ...new Map(
       fingerprints
-        .filter(item =>
-          item &&
-          (item.type === "TEXT" || item.type === "FILE") &&
-          typeof item.hash === "string" &&
-          item.hash.length > 0
+        .filter(
+          (item) =>
+            item &&
+            (item.type === "TEXT" || item.type === "FILE") &&
+            typeof item.hash === "string" &&
+            item.hash.length > 0,
         )
-        .map(item => [
+        .map((item) => [
           `${item.type}:${item.hash.toLowerCase()}`,
           {
             type: item.type,
@@ -239,10 +221,10 @@ export async function findDuplicateFingerprints(
             similarityHash:
               typeof item.similarityHash === "string"
                 ? item.similarityHash.toLowerCase()
-                : null
-          }
-        ])
-    ).values()
+                : null,
+          },
+        ]),
+    ).values(),
   ];
 
   if (uniqueFingerprints.length === 0) {
@@ -254,12 +236,12 @@ export async function findDuplicateFingerprints(
   // ==========================================
 
   const exactConditions = uniqueFingerprints.map(
-    () => `(f.fingerprint_type = ? AND f.fingerprint_hash = ?)`
+    () => `(f.fingerprint_type = ? AND f.fingerprint_hash = ?)`,
   );
 
-  const exactParams = uniqueFingerprints.flatMap(item => [
+  const exactParams = uniqueFingerprints.flatMap((item) => [
     item.type,
-    item.hash
+    item.hash,
   ]);
 
   let exactSql = `
@@ -296,21 +278,16 @@ export async function findDuplicateFingerprints(
       u.batch
   `;
 
-  const exactMatches = await query.all(
-    exactSql,
-    ...exactParams
-  );
+  const exactMatches = await query.all(exactSql, ...exactParams);
 
   const results = new Map();
 
   for (const post of exactMatches) {
     results.set(Number(post.post_id), {
       ...post,
-      matched_types: post.matched_types
-        ? post.matched_types.split(",")
-        : [],
+      matched_types: post.matched_types ? post.matched_types.split(",") : [],
       similarity: 100,
-      matchType: "EXACT"
+      matchType: "EXACT",
     });
   }
 
@@ -323,24 +300,19 @@ export async function findDuplicateFingerprints(
   // Non-image FILE = exact SHA-256 only
 
   const similarityInputs = uniqueFingerprints.filter(
-    item =>
-      item.similarityHash &&
-      /^[a-f0-9]{16}$/i.test(item.similarityHash)
+    (item) =>
+      item.similarityHash && /^[a-f0-9]{16}$/i.test(item.similarityHash),
   );
 
   if (similarityInputs.length === 0) {
-    return [...results.values()].sort(
-      (a, b) => b.similarity - a.similarity
-    );
+    return [...results.values()].sort((a, b) => b.similarity - a.similarity);
   }
 
   const candidateTypes = [
-    ...new Set(similarityInputs.map(item => item.type))
+    ...new Set(similarityInputs.map((item) => item.type)),
   ];
 
-  const typePlaceholders = candidateTypes
-    .map(() => "?")
-    .join(", ");
+  const typePlaceholders = candidateTypes.map(() => "?").join(", ");
 
   const candidateParams = [...candidateTypes];
 
@@ -368,19 +340,17 @@ export async function findDuplicateFingerprints(
     candidateParams.push(excludePostId);
   }
 
-  const candidates = await query.all(
-    candidateSql,
-    ...candidateParams
-  );
+  const candidates = await query.all(candidateSql, ...candidateParams);
 
   // Compare each candidate with all relevant inputs.
   for (const post of candidates) {
     const postId = Number(post.post_id);
     const candidateType = post.fingerprint_type;
 
-    const threshold = candidateType === "FILE"
-      ? IMAGE_SIMILARITY_THRESHOLD
-      : SCI_SIMILARITY_THRESHOLD;
+    const threshold =
+      candidateType === "FILE"
+        ? IMAGE_SIMILARITY_THRESHOLD
+        : SCI_SIMILARITY_THRESHOLD;
 
     let bestSimilarity = 0;
 
@@ -389,14 +359,11 @@ export async function findDuplicateFingerprints(
 
       const similarity = calculateSimHashSimilarity(
         input.similarityHash,
-        post.similarity_hash
+        post.similarity_hash,
       );
 
       if (similarity >= threshold) {
-        bestSimilarity = Math.max(
-          bestSimilarity,
-          similarity
-        );
+        bestSimilarity = Math.max(bestSimilarity, similarity);
       }
     }
 
@@ -405,19 +372,14 @@ export async function findDuplicateFingerprints(
     const existing = results.get(postId);
 
     if (existing) {
-      existing.similarity = Math.max(
-        existing.similarity,
-        bestSimilarity
-      );
+      existing.similarity = Math.max(existing.similarity, bestSimilarity);
 
       if (!existing.matched_types.includes(candidateType)) {
         existing.matched_types.push(candidateType);
       }
 
       existing.matchType =
-        existing.similarity === 100
-          ? "EXACT_AND_SIMILAR"
-          : "EXACT_AND_SIMILAR";
+        existing.similarity === 100 ? "EXACT_AND_SIMILAR" : "EXACT_AND_SIMILAR";
 
       continue;
     }
@@ -426,7 +388,7 @@ export async function findDuplicateFingerprints(
       ...post,
       matched_types: [candidateType],
       similarity: bestSimilarity,
-      matchType: "SIMILAR"
+      matchType: "SIMILAR",
     });
   }
 
@@ -437,7 +399,6 @@ export async function findDuplicateFingerprints(
   return [...results.values()].sort(
     (a, b) =>
       b.similarity - a.similarity ||
-      Number(b.post_created_at || 0) -
-        Number(a.post_created_at || 0)
+      Number(b.post_created_at || 0) - Number(a.post_created_at || 0),
   );
 }

@@ -15,6 +15,7 @@ import {
   Settings,
   CheckCheck as UserIcon,
   Bookmark,
+  Gift,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -688,7 +689,7 @@ useEffect(() => {
                     </span>
 
                     <span className="text-[11px] font-bold text-amber-600">
-                      ★ {user?.knowledge_points || 1245} pts
+                      ★ {user?.knowledge_points ?? 0} pts
                     </span>
                   </div>
                 </div>
@@ -701,6 +702,13 @@ useEffect(() => {
                   >
                     <UserIcon className="w-4 h-4 text-slate-400" />
                     <span>My Profile</span>
+                  </Link>
+                  <Link
+                    to="/getrewards"
+                    className="flex items-center gap-2.5 px-4 py-2 hover:bg-amber-50 hover:text-amber-600"
+                  >
+                    <Gift className="w-4 h-4 text-amber-500" />
+                    <span>Use Your Points</span>
                   </Link>
 
                   <Link
