@@ -442,6 +442,56 @@ async changePassword(payload: {
     return data.post;
   },
 
+
+  async checkDuplicateContent(
+    fingerprints: Array<{
+      type: 'TEXT' | 'FILE';
+      hash: string;
+    }>,
+    excludePostId?: number
+  ): Promise<{
+    success: boolean;
+    isDuplicate: boolean;
+    duplicateCount: number;
+    matchedTypes: string[];
+    duplicatePosts: Array<{
+      id: number;
+      title: string;
+      author: {
+        id: number;
+        name: string;
+        avatar?: string | null;
+        department?: string | null;
+        batch?: string | null;
+      };
+      matchedTypes: string[];
+      createdAt: string;
+      url: string;
+    }>;
+  }> {
+    const token = localStorage.getItem('universe_token');
+
+    const res = await fetch(`${API_BASE}/sci/check-duplicates`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({
+        fingerprints,
+        ...(excludePostId ? { excludePostId } : {})
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to check duplicate content');
+    }
+
+    return data;
+  },
+
  
   async createPost(payload: {
     title: string;

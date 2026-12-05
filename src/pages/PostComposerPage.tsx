@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Navbar } from '../components/layout/Navbar';
+import { createSCIFingerprints } from '../utils/sciFingerprint';
 import { api } from '../services/api';
 import {
   BookOpen, FolderDown, HelpCircle, Code, Link2, Image,
@@ -36,6 +37,8 @@ export const PostComposerPage: React.FC = () => {
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [duplicateWarning, setDuplicateWarning] = useState<any>(null);
+const [duplicateCheckKey, setDuplicateCheckKey] = useState<string | null>(null);
 
 
   const handleAddTag = (e: React.KeyboardEvent) => {
@@ -89,6 +92,7 @@ export const PostComposerPage: React.FC = () => {
     setFiles((previous) => previous.filter((_, i) => i !== index));
   };
 
+  
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -101,6 +105,37 @@ export const PostComposerPage: React.FC = () => {
     setError(null);
 
     try {
+      // Generate fingerprints for text and uploaded files.
+      const fingerprints = await createSCIFingerprints(
+        title.trim(),
+        content.trim(),
+        files
+      );
+
+      const currentCheckKey = JSON.stringify(fingerprints);
+
+      // If the user has already seen these exact duplicates,
+      // allow the second click to proceed with publishing.
+      const alreadyConfirmed =
+        duplicateWarning?.isDuplicate &&
+        duplicateCheckKey === currentCheckKey;
+
+      if (!alreadyConfirmed) {
+        const duplicateResult = await api.checkDuplicateContent(
+          fingerprints
+        );
+
+        if (duplicateResult.isDuplicate) {
+          setDuplicateWarning(duplicateResult);
+          setDuplicateCheckKey(currentCheckKey);
+          return;
+        }
+
+        setDuplicateWarning(null);
+        setDuplicateCheckKey(null);
+      }
+
+      // No duplicate found, or user explicitly chose to continue.
       const result = await api.createPost({
         title: title.trim(),
         content: content.trim(),
@@ -111,16 +146,17 @@ export const PostComposerPage: React.FC = () => {
       });
 
       navigate('/feed', {
-  state: {
-    postSubmissionResult: result
-  }
-});
+        state: {
+          postSubmissionResult: result
+        }
+      });
     } catch (err: any) {
       setError(err.message || 'Failed to publish post');
     } finally {
       setSubmitting(false);
     }
   };
+
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-20">
@@ -386,6 +422,66 @@ export const PostComposerPage: React.FC = () => {
               )}
             </div>
 
+
+            {/* SCI Duplicate Warning */}
+            {duplicateWarning?.isDuplicate && (
+              <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+                <div className="flex items-start gap-3">
+                  <div className="text-2xl">⚠️</div>
+
+                  <div className="flex-1">
+                    <h3 className="text-sm font-bold text-amber-900">
+                      Potential Duplicate Content Detected
+                    </h3>
+
+                    <p className="mt-1 text-xs text-amber-800">
+                      SCI found {duplicateWarning.duplicateCount} existing
+                      post(s) containing matching content.
+                      Please review them before publishing.
+                    </p>
+
+                    <div className="mt-3 space-y-2">
+                      {duplicateWarning.duplicatePosts.map((post: any) => (
+                        <div
+                          key={post.id}
+                          className="rounded-xl border border-amber-200 bg-white p-3"
+                        >
+                          <p className="text-sm font-semibold text-slate-800">
+                            {post.title || 'Untitled post'}
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            By {post.author?.name || 'Unknown author'}
+                            {' · '}
+                            Post #{post.id}
+                          </p>
+
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            {post.matchedTypes.map((matchedType: string) => (
+                              <span
+                                key={matchedType}
+                                className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"
+                              >
+                                {matchedType === 'TEXT'
+                                  ? 'Matching Text'
+                                  : 'Matching File'}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <p className="mt-3 text-xs font-medium text-amber-900">
+                      If this is your own original work or an intentional
+                      reference, you can still continue publishing.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+
             {/* Actions */}
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
               <button
@@ -401,7 +497,11 @@ export const PostComposerPage: React.FC = () => {
                 disabled={submitting}
                 className="px-7 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md disabled:opacity-50"
               >
-                {submitting ? 'Publishing...' : 'Publish'}
+                {submitting
+  ? 'Checking & Publishing...'
+  : duplicateWarning?.isDuplicate
+    ? 'Publish Anyway'
+    : 'Publish'}
               </button>
             </div>
 
