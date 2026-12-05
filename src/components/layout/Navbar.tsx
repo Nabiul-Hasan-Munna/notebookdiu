@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
+  FileText,
   Bell,
   MessageSquare,
   Shield,
@@ -131,6 +132,10 @@ export const Navbar: React.FC = () => {
   const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
+const [searchLoading, setSearchLoading] = useState(false);
+const [searchPeople, setSearchPeople] = useState<any[]>([]);
+const [searchPosts, setSearchPosts] = useState<any[]>([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
@@ -273,15 +278,74 @@ export const Navbar: React.FC = () => {
   // Search
   // ==========================================
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
+  // ==========================================
+// Navbar Live Search Suggestions
+// ==========================================
 
-    if (searchQuery.trim()) {
-      navigate(
-        `/explore?search=${encodeURIComponent(searchQuery.trim())}`
-      );
+useEffect(() => {
+  const query = searchQuery.trim();
+
+  if (query.length < 2) {
+    setSearchPeople([]);
+    setSearchPosts([]);
+    setSearchLoading(false);
+    return;
+  }
+
+  let cancelled = false;
+
+  const timer = window.setTimeout(async () => {
+    setSearchLoading(true);
+
+    const [peopleResult, postsResult] = await Promise.allSettled([
+      api.searchUsers(query),
+      api.getPosts({ search: query })
+    ]);
+
+    if (cancelled) return;
+
+    if (peopleResult.status === 'fulfilled') {
+      setSearchPeople(peopleResult.value.slice(0, 4));
+    } else {
+      console.error('Navbar people search failed:', peopleResult.reason);
+      setSearchPeople([]);
     }
+
+    if (postsResult.status === 'fulfilled') {
+      setSearchPosts(
+        postsResult.value
+          .filter((post: any) =>
+            !post.status || post.status === 'PUBLISHED'
+          )
+          .slice(0, 4)
+      );
+    } else {
+      console.error('Navbar post search failed:', postsResult.reason);
+      setSearchPosts([]);
+    }
+
+    setSearchLoading(false);
+  }, 350);
+
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timer);
   };
+}, [searchQuery]);
+
+  const handleSearch = (e: React.FormEvent) => {
+  e.preventDefault();
+
+  const query = searchQuery.trim();
+
+  if (query) {
+    setShowSearchSuggestions(false);
+
+    navigate(
+      `/explore?search=${encodeURIComponent(query)}`
+    );
+  }
+};
 
   // ==========================================
   // Render
@@ -301,30 +365,143 @@ export const Navbar: React.FC = () => {
         </Link>
 
         {/* Search Bar */}
-        <div className="flex-1 max-w-xl mx-2">
-          <form
-            onSubmit={handleSearch}
-            className="relative group"
-          >
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-cyan-400">
-              <Search className="w-4 h-4" />
-            </div>
+        {/* Search Bar */}
+<div className="flex-1 max-w-xl mx-2">
+  <form
+    onSubmit={handleSearch}
+    className="relative group"
+  >
+    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-cyan-400">
+      <Search className="w-4 h-4" />
+    </div>
 
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search anything... (courses, notes, questions)"
-              className="w-full pl-9 pr-12 py-2 rounded-xl bg-slate-800/80 border border-slate-700/80 focus:border-cyan-400 text-xs text-white placeholder-slate-400 focus:outline-none transition-all"
-            />
+    <input
+      type="text"
+      value={searchQuery}
+      onChange={(e) => {
+        setSearchQuery(e.target.value);
+        setShowSearchSuggestions(true);
+      }}
+      onFocus={() => setShowSearchSuggestions(true)}
+      placeholder="Search people, posts, courses..."
+      className="w-full pl-9 pr-12 py-2 rounded-xl bg-slate-800/80 border border-slate-700/80 focus:border-cyan-400 text-xs text-white placeholder-slate-400 focus:outline-none transition-all"
+    />
 
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
-              <span className="text-[10px] text-slate-400 bg-slate-700/60 px-1.5 py-0.5 rounded border border-slate-600/60 font-mono">
-                Ctrl+K
-              </span>
-            </div>
-          </form>
+    {/* Live Suggestions Dropdown */}
+    {showSearchSuggestions && searchQuery.trim().length >= 2 && (
+      <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden z-[100] text-slate-800">
+
+        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+          <span className="text-xs font-bold text-slate-500">
+            Live Suggestions
+          </span>
+
+          {searchLoading && (
+            <span className="text-xs text-blue-600 animate-pulse">
+              Searching...
+            </span>
+          )}
         </div>
+
+        {!searchLoading && (
+          <>
+            {/* People */}
+            {searchPeople.length > 0 && (
+              <div>
+                <p className="px-4 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  People
+                </p>
+
+                {searchPeople.map((person) => (
+                  <Link
+                    key={person.id}
+                    to={`/profile/${person.id}`}
+                    onClick={() => setShowSearchSuggestions(false)}
+                    className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors"
+                  >
+                    <img
+                      src={person.avatar_url || '/default-avatar.svg'}
+                      alt=""
+                      className="w-9 h-9 rounded-full object-cover"
+                    />
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold truncate">
+                        {person.name}
+                      </p>
+
+                      <p className="text-xs text-slate-500 truncate">
+                        {person.department || 'DIU Student'}
+                        {person.batch ? ` • Batch ${person.batch}` : ''}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            {/* Posts */}
+            {searchPosts.length > 0 && (
+              <div>
+                <p className="px-4 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Posts
+                </p>
+
+                {searchPosts.map((post) => (
+                  <Link
+                    key={post.id}
+                    to={`/post/${post.id}`}
+                    onClick={() => setShowSearchSuggestions(false)}
+                    className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors"
+                  >
+                    <div className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4 text-blue-600" />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold truncate">
+                        {post.title}
+                      </p>
+
+                      <p className="text-xs text-slate-500 truncate">
+                        {post.author?.name || 'DIU Student'}
+                        {' • '}
+                        {post.type || 'Post'}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            {/* No Results */}
+            {searchPeople.length === 0 && searchPosts.length === 0 && (
+              <div className="px-4 py-5 text-center">
+                <p className="text-xs text-slate-500">
+                  No suggestions found.
+                </p>
+              </div>
+            )}
+
+            {/* See All */}
+            <button
+              type="submit"
+              className="w-full px-4 py-3 border-t border-slate-100 text-xs font-bold text-blue-600 hover:bg-blue-50"
+            >
+              See all search results →
+            </button>
+          </>
+        )}
+      </div>
+    )}
+
+    <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
+      <span className="text-[10px] text-slate-400 bg-slate-700/60 px-1.5 py-0.5 rounded border border-slate-600/60 font-mono">
+        Ctrl+K
+      </span>
+    </div>
+  </form>
+</div>
 
         {/* Right User Controls */}
         <div className="flex items-center gap-2 sm:gap-3">

@@ -208,6 +208,10 @@ export const SearchExplorePage: React.FC = () => {
 
   const [showSuggestions, setShowSuggestions] = useState(false);
 
+  const [livePeople, setLivePeople] = useState<SearchUser[]>([]);
+const [livePosts, setLivePosts] = useState<SearchPost[]>([]);
+const [suggestionLoading, setSuggestionLoading] = useState(false);
+
   // Suggestions are drawn from the user's recent searches.
   const suggestions = recentSearches
     .filter(item => {
@@ -219,6 +223,63 @@ export const SearchExplorePage: React.FC = () => {
       );
     })
     .slice(0, 5);
+
+
+    // Live search suggestions with debounce.
+
+  // Live search suggestions with debounce.
+  useEffect(() => {
+    const query = keyword.trim();
+
+    if (query.length < 2) {
+      setLivePeople([]);
+      setLivePosts([]);
+      setSuggestionLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const timer = window.setTimeout(async () => {
+      setSuggestionLoading(true);
+
+      // People and posts search independently.
+      const [peopleResult, postsResult] = await Promise.allSettled([
+        api.searchUsers(query),
+        api.getPosts({ search: query })
+      ]);
+
+      if (cancelled) return;
+
+      if (peopleResult.status === 'fulfilled') {
+        setLivePeople(peopleResult.value.slice(0, 4));
+      } else {
+        console.error('People suggestions failed:', peopleResult.reason);
+        setLivePeople([]);
+      }
+
+      if (postsResult.status === 'fulfilled') {
+        setLivePosts(
+          (postsResult.value as SearchPost[])
+            .filter(post => !post.status || post.status === 'PUBLISHED')
+            .slice(0, 4)
+        );
+      } else {
+        console.error('Post suggestions failed:', postsResult.reason);
+        setLivePosts([]);
+      }
+
+      setSuggestionLoading(false);
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [keyword]);
+
+
+
 
   // Keep the page synchronized with Navbar search and browser URL.
   useEffect(() => {
@@ -520,41 +581,132 @@ export const SearchExplorePage: React.FC = () => {
             </div>
 
             {/* Search Suggestions */}
-            {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute z-30 top-full left-0 right-0 mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-                <div className="px-4 py-3 flex items-center justify-between border-b border-slate-100">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                    <History className="w-4 h-4" />
-                    Recent searches
+          {/* Live Search Suggestions */}
+{showSuggestions &&
+  (keyword.trim().length >= 2 || suggestions.length > 0) && (
+    <div className="absolute z-30 top-full left-0 right-0 mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
+
+      {keyword.trim().length >= 2 ? (
+        <>
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-500">
+              Live Suggestions
+            </span>
+
+            {suggestionLoading && (
+              <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+            )}
+          </div>
+
+          {!suggestionLoading && (
+            <>
+              {livePeople.map(person => (
+                <Link
+                  key={`user-${person.id}`}
+                  to={`/profile/${person.id}`}
+                  onClick={() => setShowSuggestions(false)}
+                  className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50"
+                >
+                  <div className="w-9 h-9 rounded-full bg-slate-100 overflow-hidden flex items-center justify-center">
+                    {person.avatar_url ? (
+                      <img
+                        src={person.avatar_url}
+                        alt=""
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <UserRound className="w-5 h-5 text-slate-400" />
+                    )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleClearRecentSearches}
-                    className="text-[11px] font-semibold text-red-500 hover:text-red-700"
-                  >
-                    Clear history
-                  </button>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-800 truncate">
+                      {person.name}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {person.department || 'DIU Student'}
+                      {person.batch ? ` • Batch ${person.batch}` : ''}
+                    </p>
+                  </div>
+
+                  <Users className="w-4 h-4 text-slate-400" />
+                </Link>
+              ))}
+
+              {livePosts.map(post => (
+                <Link
+                  key={`post-${post.id}`}
+                  to={`/post/${post.id}`}
+                  onClick={() => setShowSuggestions(false)}
+                  className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5 text-blue-600" />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-800 truncate">
+                      {post.title}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {post.author.name} • {post.type || 'Post'}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+
+              {livePeople.length === 0 && livePosts.length === 0 && (
+                <div className="px-4 py-6 text-center">
+                  <Search className="w-6 h-6 text-slate-300 mx-auto mb-2" />
+                  <p className="text-xs text-slate-500">
+                    No suggestions found.
+                  </p>
                 </div>
+              )}
 
-                {suggestions.map((suggestion, index) => (
-                  <button
-                    key={`${suggestion}-${index}`}
-                    type="button"
-                    onClick={() => handleSuggestionClick(suggestion)}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 transition-colors"
-                  >
-                    <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+              <button
+                type="submit"
+                className="w-full px-4 py-3 border-t border-slate-100 text-xs font-bold text-blue-600 hover:bg-blue-50"
+              >
+                See all search results →
+              </button>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="px-4 py-3 flex items-center justify-between border-b border-slate-100">
+            <span className="text-xs font-bold text-slate-500">
+              <History className="w-4 h-4 inline mr-2" />
+              Recent Searches
+            </span>
 
-                    <span className="text-sm text-slate-700 flex-1 truncate">
-                      {suggestion}
-                    </span>
+            <button
+              type="button"
+              onClick={handleClearRecentSearches}
+              className="text-[11px] font-semibold text-red-500"
+            >
+              Clear history
+            </button>
+          </div>
 
-                    <Search className="w-4 h-4 text-slate-300 shrink-0" />
-                  </button>
-                ))}
-              </div>
-            )}
+          {suggestions.map((suggestion, index) => (
+            <button
+              key={`${suggestion}-${index}`}
+              type="button"
+              onClick={() => handleSuggestionClick(suggestion)}
+              className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-slate-50"
+            >
+              <Clock className="w-4 h-4 text-slate-400" />
+              <span className="text-sm text-slate-700">
+                {suggestion}
+              </span>
+            </button>
+          ))}
+        </>
+      )}
+    </div>
+  )}
           </form>
 
           {/* Search Filters */}
