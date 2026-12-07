@@ -88,8 +88,8 @@ const NotificationAIMetadata: React.FC<{
       color: 'text-amber-700 bg-amber-100',
     },
     REJECT_RECOMMENDED: {
-      label: 'Additional review required',
-      color: 'text-amber-700 bg-amber-100',
+      label: 'Rejection recommended - awaiting moderator',
+      color: 'text-red-700 bg-red-100',
     },
     REJECTED: {
       label: 'Not approved',

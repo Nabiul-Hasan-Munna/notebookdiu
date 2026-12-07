@@ -76,28 +76,37 @@ export const HomeFeedPage: React.FC = () => {
 
   const isPublished = submissionResult?.status === 'PUBLISHED';
 
-  const needsAdditionalReview =
+  const isRejectionRecommended =
     submissionResult?.moderation?.decision === 'REJECT_RECOMMENDED';
+
+  const needsAdditionalReview =
+    submissionResult?.moderation?.decision === 'HUMAN_REVIEW';
 
   const resultTitle = isPublished
     ? 'Post Published Successfully!'
-    : needsAdditionalReview
-      ? 'Your Post Needs Additional Review'
-      : 'Your Post Is Under Review';
+    : isRejectionRecommended
+      ? 'Post Referred for Rejection'
+      : needsAdditionalReview
+        ? 'Your Post Needs Additional Review'
+        : 'Your Post Is Under Review';
 
   const resultMessage = isPublished
     ? 'Your post passed our review process and is now visible to the community. Thank you for sharing!'
-    : needsAdditionalReview
-      ? 'Your post requires further review before it can be published. You’ll receive a notification once a decision has been made.'
-      : 'Your post has been submitted successfully and is awaiting review. We’ll notify you once it has been reviewed.';
+    : isRejectionRecommended
+      ? 'Our moderation system has recommended rejection due to potentially harmful content. A moderator will make the final decision.'
+      : needsAdditionalReview
+        ? 'Your post requires additional review before it can be published. You will receive a notification once a decision has been made.'
+        : 'Your post has been submitted successfully and is awaiting review. We will notify you once it has been reviewed.';
 
   const reasons = submissionResult?.moderation?.reasons || [];
 
   const decisionLabel = isPublished
     ? 'Approved for publishing'
-    : needsAdditionalReview
-      ? 'Additional review required'
-      : 'Awaiting review';
+    : isRejectionRecommended
+      ? 'Rejection recommended - awaiting moderator decision'
+      : needsAdditionalReview
+        ? 'Additional review required'
+        : 'Awaiting review';
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-20">
@@ -236,9 +245,11 @@ export const HomeFeedPage: React.FC = () => {
                   className={`rounded-2xl border p-5 ${
                     isPublished
                       ? 'border-emerald-100 bg-emerald-50/70'
-                      : needsAdditionalReview
-                        ? 'border-orange-100 bg-orange-50/70'
-                        : 'border-blue-100 bg-blue-50/70'
+                      : isRejectionRecommended
+                        ? 'border-red-100 bg-red-50/70'
+                        : needsAdditionalReview
+                          ? 'border-orange-100 bg-orange-50/70'
+                          : 'border-blue-100 bg-blue-50/70'
                   }`}
                 >
                   <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -249,15 +260,19 @@ export const HomeFeedPage: React.FC = () => {
                   <p className={`text-lg font-extrabold ${
                     isPublished
                       ? 'text-emerald-700'
-                      : needsAdditionalReview
-                        ? 'text-orange-700'
-                        : 'text-blue-700'
+                      : isRejectionRecommended
+                        ? 'text-red-700'
+                        : needsAdditionalReview
+                          ? 'text-orange-700'
+                          : 'text-blue-700'
                   }`}>
                     {isPublished
                       ? 'Published'
-                      : needsAdditionalReview
-                        ? 'Additional Review'
-                        : 'Under Review'}
+                      : isRejectionRecommended
+                        ? 'Rejection Recommended'
+                        : needsAdditionalReview
+                          ? 'Additional Review'
+                          : 'Under Review'}
                   </p>
 
                   <div className="mt-3 border-t border-black/5 pt-3">
