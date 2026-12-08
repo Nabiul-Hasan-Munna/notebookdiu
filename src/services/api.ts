@@ -501,6 +501,7 @@ export const api = {
   return data;
 },
 
+
   async createPost(payload: {
     title: string;
     content: string;
@@ -509,16 +510,23 @@ export const api = {
     tags?: string[];
     files?: File[];
     attachment?: any;
+    moderationPreview?: boolean;
+    moderationConfirmation?: {
+      decision: string;
+      riskLevel: string;
+      checked: boolean;
+    };
   }): Promise<{
-    postId: number;
+    postId?: number;
     status: string;
     message?: string;
+    preview?: boolean;
+    moderationChanged?: boolean;
     moderation?: {
       decision: string;
       riskLevel: string;
       confidence: number;
       reasons: string[];
-      model?: string;
       checked: boolean;
     };
     attachmentCount?: number;
@@ -528,10 +536,18 @@ export const api = {
     formData.append("title", payload.title);
     formData.append("content", payload.content);
     formData.append("type", payload.type || "Knowledge");
-    if (payload.courseCode) {
-      formData.append("courseCode", payload.courseCode);
-    }
+    formData.append("courseCode", payload.courseCode || "");
     formData.append("tags", JSON.stringify(payload.tags || []));
+
+    formData.append(
+      "moderationPreview",
+      String(payload.moderationPreview || false)
+    );
+
+    formData.append(
+      "moderationConfirmation",
+      JSON.stringify(payload.moderationConfirmation || null)
+    );
 
     if (payload.attachment) {
       formData.append("attachment", JSON.stringify(payload.attachment));
@@ -544,6 +560,7 @@ export const api = {
     const token = localStorage.getItem("universe_token");
 
     const headers: HeadersInit = {};
+
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
@@ -556,8 +573,8 @@ export const api = {
 
     const data = await res.json();
 
-    if (!res.ok) {
-      throw new Error(data.error || "Failed to publish post");
+    if (!res.ok && !data.moderationChanged) {
+      throw new Error(data.error || "Failed to submit post");
     }
 
     return data;
@@ -572,8 +589,29 @@ export const api = {
       courseCode?: string;
       tags?: string[];
       files?: File[];
+      moderationPreview?: boolean;
+      moderationConfirmation?: {
+  decision: string;
+  riskLevel: string;
+  checked: boolean;
+};
     },
-  ): Promise<{ message: string; postId: number; attachmentCount: number }> {
+  ): Promise<{
+  message: string;
+  postId: number;
+  status: string;
+  attachmentCount: number;
+  preview?: boolean;
+  moderationChanged?: boolean;
+  moderation?: {
+    decision: string;
+    riskLevel: string;
+    confidence: number;
+    reasons: string[];
+    model: string;
+    checked: boolean;
+  };
+}> {
     const formData = new FormData();
 
     formData.append("title", payload.title);
@@ -581,6 +619,17 @@ export const api = {
     formData.append("type", payload.type || "Knowledge");
     formData.append("courseCode", payload.courseCode || "");
     formData.append("tags", JSON.stringify(payload.tags || []));
+
+    formData.append(
+  "moderationPreview",
+  String(payload.moderationPreview || false)
+);
+
+
+formData.append(
+  "moderationConfirmation",
+  JSON.stringify(payload.moderationConfirmation || null)
+);
 
     (payload.files || []).forEach((file) => {
       formData.append("attachments", file);
@@ -601,9 +650,9 @@ export const api = {
 
     const data = await res.json();
 
-    if (!res.ok) {
-      throw new Error(data.error || "Failed to update post");
-    }
+   if (!res.ok && !data.moderationChanged) {
+  throw new Error(data.error || "Failed to update post");
+}
 
     return data;
   },

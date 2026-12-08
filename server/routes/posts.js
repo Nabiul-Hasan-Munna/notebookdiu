@@ -556,6 +556,78 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
         files,
       });
 
+      // Build a user-facing moderation result.
+      // Internal model/provider details are deliberately not returned.
+      const moderationResponse = {
+        decision: moderation.decision,
+        riskLevel: moderation.riskLevel,
+        confidence: moderation.confidence,
+        reasons: moderation.reasons || [],
+        checked: moderation.checked,
+      };
+
+      // PREVIEW MODE: Do not create a post or save any records.
+      if (req.body.moderationPreview === "true") {
+        for (const file of files) {
+          await unlink(file.path).catch(() => {});
+        }
+
+        return res.json({
+          preview: true,
+          status:
+            moderation.decision === "AUTO_PUBLISH" ? "PUBLISHED" : "PENDING",
+          moderation: moderationResponse,
+        });
+      }
+
+      // A confirmation is required before creating the post.
+      let expectedModeration = null;
+
+      try {
+        expectedModeration = JSON.parse(
+          req.body.moderationConfirmation || "null",
+        );
+      } catch {
+        expectedModeration = null;
+      }
+
+      if (
+        !expectedModeration ||
+        typeof expectedModeration.decision !== "string" ||
+        typeof expectedModeration.riskLevel !== "string" ||
+        typeof expectedModeration.checked !== "boolean"
+      ) {
+        for (const file of files) {
+          await unlink(file.path).catch(() => {});
+        }
+
+        return res.status(400).json({
+          error:
+            "Content review confirmation is required. Please preview again.",
+        });
+      }
+
+      // Moderation runs again at confirmation time. If the result changed,
+      // ask the user to review the updated result before creating the post.
+      const moderationChanged =
+        expectedModeration.decision !== moderation.decision ||
+        expectedModeration.riskLevel !== moderation.riskLevel ||
+        expectedModeration.checked !== moderation.checked;
+
+      if (moderationChanged) {
+        for (const file of files) {
+          await unlink(file.path).catch(() => {});
+        }
+
+        return res.status(409).json({
+          moderationChanged: true,
+          preview: true,
+          status:
+            moderation.decision === "AUTO_PUBLISH" ? "PUBLISHED" : "PENDING",
+          moderation: moderationResponse,
+        });
+      }
+
       const postStatus =
         moderation.decision === "AUTO_PUBLISH" ? "PUBLISHED" : "PENDING";
 
@@ -716,10 +788,13 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
           postId,
           authorId: req.user.id,
           title,
-          content
+          content,
         });
       } catch (sciError) {
-        console.error("[SCI] Create fingerprint registration failed:", sciError);
+        console.error(
+          "[SCI] Create fingerprint registration failed:",
+          sciError,
+        );
       }
 
       if (moderation.decision === "AUTO_PUBLISH") {
@@ -729,7 +804,7 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
           points: 10,
           eventType: "POST_PUBLISHED",
           eventKey: `post:${postId}:published`,
-          description: "Post published after AI moderation",
+          description: "Post published after content review",
         });
       }
 
@@ -742,14 +817,7 @@ console.log('[POST DEBUG] Uploaded files:', req.files?.length || 0);
         postId,
         status: postStatus,
 
-        moderation: {
-          decision: moderation.decision,
-          riskLevel: moderation.riskLevel,
-          confidence: moderation.confidence,
-          reasons: moderation.reasons,
-          model: moderation.model,
-          checked: moderation.checked,
-        },
+        moderation: moderationResponse,
 
         attachmentCount: files.length,
       });
@@ -998,6 +1066,66 @@ router.put(
         tags,
         files: moderationFiles
       });
+
+
+      const moderationResponse = {
+        decision: moderation.decision,
+        riskLevel: moderation.riskLevel,
+        confidence: moderation.confidence,
+        reasons: moderation.reasons || [],
+        checked: moderation.checked,
+      };
+
+      // PREVIEW: Analyze without saving anything.
+      if (req.body.moderationPreview === "true") {
+        await connection.rollback();
+        await cleanupFiles();
+
+        return res.json({
+          preview: true,
+          status:
+            moderation.decision === "AUTO_PUBLISH" ? "PUBLISHED" : "PENDING",
+          moderation: moderationResponse,
+        });
+      }
+
+      // Require the exact preview decision before allowing a save.
+      let expectedModeration = null;
+
+      try {
+        expectedModeration = JSON.parse(
+          req.body.moderationConfirmation || "null",
+        );
+      } catch {
+        expectedModeration = null;
+      }
+
+      if (!expectedModeration) {
+        await connection.rollback();
+        await cleanupFiles();
+
+        return res.status(400).json({
+          error: "Moderation confirmation is required. Please preview again.",
+        });
+      }
+
+      const moderationChanged =
+        expectedModeration.decision !== moderation.decision ||
+        expectedModeration.riskLevel !== moderation.riskLevel ||
+        expectedModeration.checked !== moderation.checked;
+
+      if (moderationChanged) {
+        await connection.rollback();
+        await cleanupFiles();
+
+        return res.status(409).json({
+          moderationChanged: true,
+          preview: true,
+          status:
+            moderation.decision === "AUTO_PUBLISH" ? "PUBLISHED" : "PENDING",
+          moderation: moderationResponse,
+        });
+      }
 
       // Only high-confidence, low-risk safe posts can be published.
       const postStatus =
