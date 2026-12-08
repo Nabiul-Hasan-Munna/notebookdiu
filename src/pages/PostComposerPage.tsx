@@ -320,6 +320,22 @@ export const PostComposerPage: React.FC = () => {
               </div>
             </div>
 
+             {/* Topic */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Topic
+              </label>
+
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Enter your post title..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs"
+              />
+            </div>
+
             <p className="text-xs text-slate-500 italic">
               Share your knowledge, explanation, tutorial or idea...
             </p>
@@ -414,21 +430,7 @@ export const PostComposerPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Topic */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Topic
-              </label>
-
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Enter your post title..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs"
-              />
-            </div>
+           
 
             {/* Tags */}
             <div>

@@ -259,6 +259,7 @@ export async function findDuplicateFingerprints(
     INNER JOIN posts p ON p.id = f.post_id
     INNER JOIN users u ON u.id = p.author_id
     WHERE (${exactConditions.join(" OR ")})
+  AND p.status IN ('PENDING', 'PUBLISHED')
   `;
 
   if (excludePostId !== null) {
@@ -331,8 +332,9 @@ export async function findDuplicateFingerprints(
     FROM sci_content_fingerprints f
     INNER JOIN posts p ON p.id = f.post_id
     INNER JOIN users u ON u.id = p.author_id
-    WHERE f.fingerprint_type IN (${typePlaceholders})
-      AND f.similarity_hash IS NOT NULL
+ WHERE f.fingerprint_type IN (${typePlaceholders})
+  AND f.similarity_hash IS NOT NULL
+  AND p.status IN ('PENDING', 'PUBLISHED')
   `;
 
   if (excludePostId !== null) {

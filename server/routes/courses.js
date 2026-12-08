@@ -139,6 +139,7 @@ router.get(
 
     res.json({
       course,
+      enrolled: Boolean(enrolled),
       resources: resources.map((r) => ({
         id: r.id,
         title: r.title,

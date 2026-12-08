@@ -761,7 +761,7 @@ formData.append(
 
   async getCourseByCode(
     code: string,
-  ): Promise<{ course: Course; resources: any[] }> {
+  ): Promise<{ course: Course; resources: any[]; enrolled: boolean }> {
     const res = await fetch(`${API_BASE}/courses/${code}`, {
       headers: getAuthHeaders(),
     });

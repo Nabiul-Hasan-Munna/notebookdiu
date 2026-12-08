@@ -212,6 +212,14 @@ router.patch('/moderation/:postId', asyncRoute(async (req, res) => {
     let violationSeverity = null;
 
     if (!approved) {
+      // Remove SCI fingerprints from rejected posts.
+      if (!approved) {
+        await connection.execute(
+          `DELETE FROM sci_content_fingerprints
+     WHERE post_id = ?`,
+          [postId],
+        );
+      }
       // Lock user row to prevent concurrent violation count conflicts.
       await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [
         item.author_id,
@@ -587,11 +595,25 @@ router.patch('/reports/:id', asyncRoute(async (req, res) => {
   await query.run('UPDATE reports SET status = ? WHERE id = ?', status || 'RESOLVED', reportId);
 
   // If action is to delete post
-  if (action === 'DELETE_POST') {
-    await query.run('DELETE FROM posts WHERE id = ?', report.post_id);
-    await logAudit(req.user.id, 'DELETE_REPORTED_POST', 'POST', report.post_id, { reportId, reason: report.reason });
+  if (action === "DELETE_POST") {
+    await query.run(
+      "DELETE FROM sci_content_fingerprints WHERE post_id = ?",
+      report.post_id,
+    );
+
+    await query.run("DELETE FROM posts WHERE id = ?", report.post_id);
+    await logAudit(
+      req.user.id,
+      "DELETE_REPORTED_POST",
+      "POST",
+      report.post_id,
+      { reportId, reason: report.reason },
+    );
   } else {
-    await logAudit(req.user.id, 'RESOLVE_REPORT', 'REPORT', reportId, { status, reason: report.reason });
+    await logAudit(req.user.id, "RESOLVE_REPORT", "REPORT", reportId, {
+      status,
+      reason: report.reason,
+    });
   }
 
   res.json({ message: `Report marked as ${status}.`, success: true });
