@@ -1,4 +1,4 @@
-import {
+﻿import {
   User,
   Post,
   Course,
@@ -927,6 +927,42 @@ export const api = {
     return data;
   },
 
+  async getMyViolations(): Promise<any[]> {
+    const res = await fetch(`${API_BASE}/users/me/violations`, {
+      headers: getAuthHeaders(),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || "Failed to fetch violation history");
+    }
+
+    return data;
+  },
+
+  async submitViolationAppeal(
+    violationId: number,
+    appeal_reason: string,
+    evidence?: string,
+  ): Promise<any> {
+    const res = await fetch(
+      `${API_BASE}/users/me/violations/${violationId}/appeal`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ appeal_reason, evidence }),
+      },
+    );
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || "Failed to submit appeal");
+    }
+
+    return data;
+  },
   async getAdminViolations(): Promise<any[]> {
     const res = await fetch(`${API_BASE}/admin/violations`, {
       headers: getAuthHeaders(),

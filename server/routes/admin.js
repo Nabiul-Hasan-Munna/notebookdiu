@@ -1155,28 +1155,35 @@ router.patch(
         ],
       );
 
-      // Notify post owner about moderator's final decision.
-      const notificationType = approved ? "POST_PUBLISHED" : "POST_REJECTED";
+      // Notify the student about the final appeal decision.
+      const notificationType =
+        decision === "APPROVED"
+          ? "APPEAL_APPROVED"
+          : "APPEAL_REJECTED";
 
-      const notificationMessage = approved
-        ? "Your post has been approved by a moderator and published."
-        : `Your post was rejected by a moderator. Reason: ${
-            notes || "The post did not meet community guidelines."
-          }`;
+      const notificationMessage =
+        decision === "APPROVED"
+          ? "Your violation appeal was approved. The violation has been reversed."
+          : `Your violation appeal was rejected.${
+              reviewerNote ? ` Reviewer note: ${reviewerNote}` : ""
+            }`;
+
+      const notificationEventKey =
+        decision === "APPROVED"
+          ? `appeal:${appeal.id}:approved`
+          : `appeal:${appeal.id}:rejected`;
 
       await connection.execute(
-        `
-      INSERT IGNORE INTO notifications
-        (user_id, actor_id, post_id, type, message, event_key)
-      VALUES (?, ?, ?, ?, ?, ?)
-      `,
+        `INSERT IGNORE INTO notifications
+          (user_id, actor_id, post_id, type, message, event_key)
+         VALUES (?, ?, ?, ?, ?, ?)`,
         [
-          item.author_id,
+          appeal.user_id,
           req.user.id,
-          postId,
+          appeal.post_id,
           notificationType,
           notificationMessage,
-          approved ? `post:${postId}:published` : `post:${postId}:rejected`,
+          notificationEventKey,
         ],
       );
 
@@ -1198,6 +1205,7 @@ router.patch(
 
 
 export default router;
+
 
 
 

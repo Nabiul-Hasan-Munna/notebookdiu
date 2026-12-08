@@ -22,6 +22,7 @@ import { SearchExplorePage } from './pages/SearchExplorePage';
 import { CoursePage } from './pages/CoursePage';
 import GeneralSettingsPage from './pages/GeneralSettingsPage';
 import SecuritySettingsPage from './pages/SecuritySettingsPage';
+import StudentViolationHistoryPage from './pages/StudentViolationHistoryPage';
 import { CoursesPage } from './pages/CoursesPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
 import { SavedResourcesPage } from './pages/SavedResourcesPage';
@@ -117,6 +118,7 @@ export const App: React.FC = () => {
         <Route path="/explore" element={<SearchExplorePage />} />
         <Route path="/settings/general" element={<GeneralSettingsPage />} />
         <Route path="/settings/security" element={<SecuritySettingsPage />} />
+        <Route path="/settings/violations" element={<StudentViolationHistoryPage />} />
         <Route path="/courses" element={<CoursesPage />} />
         <Route path="/courses/:code" element={<CoursePage />} />
         <Route path="/profile/:id" element={<StudentProfilePage />} />
