@@ -1,4 +1,5 @@
 ﻿import Groq from "groq-sdk";
+import sharp from "sharp";
 import { readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { UPLOAD_DIR } from "../middleware/upload.js";
@@ -165,6 +166,7 @@ function normalizeReasons(value) {
 /**
  * Read only files stored inside the server upload directory.
  */
+
 async function loadImage(file) {
   const filename = basename(file.path || "");
 
@@ -179,23 +181,59 @@ async function loadImage(file) {
     throw new Error("Image attachment is not a valid file.");
   }
 
-  if (fileStats.size > MAX_IMAGE_SIZE) {
-    throw new Error("Image is larger than the 1 MB AI analysis limit.");
-  }
-
   const mimeType = String(file.mimetype || "").toLowerCase();
 
   if (!IMAGE_MIME_TYPES.has(mimeType)) {
     throw new Error(`Unsupported image type: ${mimeType || "unknown"}`);
   }
 
-  const buffer = await readFile(safePath);
+  const originalBuffer = await readFile(safePath);
+
+  // Normalize images into compressed JPEG for AI analysis.
+  const optimizationAttempts = [
+    { width: 1600, quality: 80 },
+    { width: 1280, quality: 70 },
+    { width: 1024, quality: 60 },
+    { width: 800, quality: 50 },
+  ];
+
+  let optimizedBuffer = null;
+
+  for (const attempt of optimizationAttempts) {
+    const output = await sharp(originalBuffer, {
+      limitInputPixels: 100000000,
+      animated: false,
+      failOn: "error",
+    })
+      .rotate()
+      .flatten({ background: "#ffffff" })
+      .resize({
+        width: attempt.width,
+        height: attempt.width,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: attempt.quality })
+      .toBuffer();
+
+    if (output.length <= MAX_IMAGE_SIZE) {
+      optimizedBuffer = output;
+      break;
+    }
+  }
+
+  if (!optimizedBuffer) {
+    throw new Error(
+      "Image could not be compressed within the 1 MB AI analysis limit.",
+    );
+  }
 
   return {
-    mimeType,
-    dataUrl: `data:${mimeType};base64,${buffer.toString("base64")}`,
+    mimeType: "image/jpeg",
+    dataUrl: `data:image/jpeg;base64,${optimizedBuffer.toString("base64")}`,
   };
 }
+
 
 export async function moderatePost({
   title = "",
