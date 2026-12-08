@@ -3,8 +3,9 @@ import { Router } from "express";
 import { unlink } from "node:fs/promises";
 import { findDuplicateFingerprints } from "../services/sci.service.js";
 import {
+  createFileFingerprint,
   createTextSimHash,
-  createImagePerceptualHash
+  createImagePerceptualHash,
 } from "../services/fingerprint.service.js";
 import { canAccessPost } from "../middleware/postAccess.js";
 import { sciImageUpload } from "../middleware/sciUpload.js";
@@ -109,30 +110,41 @@ router.post(
 
       if (fileFingerprints.length !== temporaryFiles.length) {
         return res.status(400).json({
-          error: "Image upload and fingerprint count mismatch."
+          error: "Attachment upload and fingerprint count mismatch.",
         });
       }
 
       const fingerprintsWithSimilarity = await Promise.all(
-        fingerprints.map(async item => {
+        fingerprints.map(async (item) => {
           if (item.type === "TEXT") {
             return {
               ...item,
-              similarityHash: createTextSimHash(title, content)
+              similarityHash: createTextSimHash(title, content),
             };
           }
 
           const file = req.files[item.fileIndex];
 
           if (!file || file.originalname !== item.originalName) {
-            throw new Error("Uploaded image fingerprint mapping failed.");
+            throw new Error("Uploaded attachment fingerprint mapping failed.");
           }
+
+          // Verify that the browser fingerprint matches the uploaded file.
+          const actualHash = await createFileFingerprint(file.path);
+
+          if (actualHash.toLowerCase() !== item.hash.toLowerCase()) {
+            throw new Error("Attachment fingerprint verification failed.");
+          }
+
+          const isImage = String(file.mimetype || "").startsWith("image/");
 
           return {
             ...item,
-            similarityHash: await createImagePerceptualHash(file.path),
+            similarityHash: isImage
+              ? await createImagePerceptualHash(file.path)
+              : null,
           };
-        })
+        }),
       );
 
       const matches = await findDuplicateFingerprints(
